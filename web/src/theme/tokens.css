@@ -1,0 +1,247 @@
+/**
+ * 设计 token —— 全站唯一的视觉真源。
+ *
+ * 约定：
+ *   - 所有颜色、间距、字号、圆角、阴影、层级都以 CSS 变量表达；
+ *   - 组件样式写在 app.css，只允许引用这里的变量，不允许写死色值；
+ *   - 图表主题（web/src/theme/chartTheme.ts）也从这里读取，保证 UI 与图表同源。
+ *
+ * 深色为默认（运维场景长时间盯屏），浅色通过 <html data-theme="light"> 覆盖。
+ */
+
+/* ── 表面 ───────────────────────────────────────────── */
+:root {
+  color-scheme: dark;
+
+  --bg-canvas: #0b0f14;
+  --bg-surface: #121821;
+  --bg-surface-2: #171f2a;
+  --bg-raised: #1d2634;
+  --bg-inset: #0e131a;
+  --bg-overlay: #1b2431;
+  --bg-hover: rgba(255, 255, 255, 0.045);
+  --bg-active: rgba(64, 190, 70, 0.12);
+
+  /* ── 描边 ─────────────────────────────────────────── */
+  --border-subtle: #1e2733;
+  --border-default: #2a3543;
+  --border-strong: #3a4757;
+
+  /* ── 文字 ─────────────────────────────────────────── */
+  --text-primary: #e6edf6;
+  --text-secondary: #9aa7b8;
+  --text-muted: #7d8899;
+  --text-inverse: #0b0f14;
+
+  /* ── 强调 ─────────────────────────────────────────── */
+  /* JFrog 品牌绿：主操作、焦点与选中态统一用它 */
+  --accent: #2f9e36;
+  --accent-hover: #45c24d;
+  --accent-press: #27852d;
+  --accent-soft: rgba(64, 190, 70, 0.16);
+  --accent-border: rgba(64, 190, 70, 0.45);
+  --accent-text: #ffffff;
+
+  /* 侧边栏选中项：淡绿底 + 左侧品牌色指示条 */
+  --nav-active-bg: rgba(64, 190, 70, 0.13);
+  --nav-active-text: #b7f0bb;
+  --nav-active-bar: #40be46;
+
+  /* ── 语义状态 ─────────────────────────────────────── */
+  --ok: #3fb950;
+  --ok-soft: rgba(63, 185, 80, 0.14);
+  --warn: #d29922;
+  --warn-soft: rgba(210, 153, 34, 0.16);
+  --danger: #f85149;
+  --danger-soft: rgba(248, 81, 73, 0.15);
+  --info: #58a6ff;
+  --info-soft: rgba(88, 166, 255, 0.15);
+  --neutral: #7d8899;
+  --neutral-soft: rgba(125, 136, 153, 0.16);
+
+  /* ── 方向语义（上传 / 下载）───────────────────────── */
+  --upload: #f0883e;
+  --upload-soft: rgba(240, 136, 62, 0.14);
+  --download: #45bcdb;
+  --download-soft: rgba(69, 188, 219, 0.14);
+
+  /* ── 图表：分类色板 ───────────────────────────────── */
+  --chart-series-1: #4c8dff;
+  --chart-series-2: #3fb950;
+  --chart-series-3: #f0883e;
+  --chart-series-4: #bc8cff;
+  --chart-series-5: #f778ba;
+  --chart-series-6: #56d4dd;
+  --chart-series-7: #d29922;
+  --chart-series-8: #8b949e;
+
+  /* ── 图表：堆积带色阶（同向相邻带靠明度区分）──────── */
+  --chart-band-up-1: #ffc38a;
+  --chart-band-up-2: #ffa557;
+  --chart-band-up-3: #ff8a2b;
+  --chart-band-up-4: #e8731a;
+  --chart-band-up-5: #d95f0d;
+  --chart-band-up-6: #bd4d06;
+
+  --chart-band-down-1: #a5e3f0;
+  --chart-band-down-2: #74d0e6;
+  --chart-band-down-3: #45bcdb;
+  --chart-band-down-4: #1fa5cc;
+  --chart-band-down-5: #1089b0;
+  --chart-band-down-6: #0a6a8c;
+
+  /* ── 图表：坐标轴与提示 ───────────────────────────── */
+  --chart-text: #9aa7b8;
+  --chart-text-strong: #e6edf6;
+  --chart-muted: #6b7688;
+  --chart-axis-line: #2a3543;
+  --chart-split-line: #1e2733;
+  --chart-tooltip-bg: #1b2431;
+  --chart-tooltip-border: #3a4757;
+
+  /* ── 间距（4px 基准）──────────────────────────────── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+
+  /* ── 圆角 ─────────────────────────────────────────── */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-field: 8px;
+  --radius-pill: 999px;
+
+  /* ── 阴影 ─────────────────────────────────────────── */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.55);
+
+  /* ── 层级 ─────────────────────────────────────────── */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-sticky: 100;
+  --z-overlay: 400;
+  --z-tooltip: 800;
+
+  /* ── 字体 ─────────────────────────────────────────── */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+
+  /* ── 动效 ─────────────────────────────────────────── */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* ── 布局尺寸 ─────────────────────────────────────── */
+  --sidebar-width: 236px;
+  --topbar-height: 52px;
+  --content-max-width: 1680px;
+}
+
+/* ── 浅色主题 ───────────────────────────────────────── */
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-canvas: #f2f5f8;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #f7f9fc;
+  --bg-raised: #ffffff;
+  --bg-inset: #eef2f7;
+  --bg-overlay: #ffffff;
+  --bg-hover: rgba(11, 15, 20, 0.045);
+  --bg-active: rgba(64, 190, 70, 0.12);
+
+  --border-subtle: #e2e8f0;
+  --border-default: #d3dbe5;
+  --border-strong: #b4c0cf;
+
+  --text-primary: #1b2430;
+  --text-secondary: #55637a;
+  --text-muted: #7c8798;
+  --text-inverse: #ffffff;
+
+  --accent: #1f883d;
+  --accent-hover: #1a7a34;
+  --accent-press: #166a2c;
+  --accent-soft: rgba(31, 136, 61, 0.12);
+  --accent-border: rgba(31, 136, 61, 0.35);
+  --accent-text: #ffffff;
+
+  --nav-active-bg: rgba(64, 190, 70, 0.14);
+  --nav-active-text: #176b1f;
+  --nav-active-bar: #2f9e36;
+
+  --ok: #1a7f37;
+  --ok-soft: rgba(26, 127, 55, 0.12);
+  --warn: #9a6700;
+  --warn-soft: rgba(154, 103, 0, 0.14);
+  --danger: #cf222e;
+  --danger-soft: rgba(207, 34, 46, 0.12);
+  --info: #0969da;
+  --info-soft: rgba(9, 105, 218, 0.12);
+  --neutral: #6e7781;
+  --neutral-soft: rgba(110, 119, 129, 0.14);
+
+  --upload: #bc4c00;
+  --upload-soft: rgba(188, 76, 0, 0.12);
+  --download: #0550ae;
+  --download-soft: rgba(5, 80, 174, 0.12);
+
+  --chart-series-1: #0969da;
+  --chart-series-2: #1a7f37;
+  --chart-series-3: #bc4c00;
+  --chart-series-4: #8250df;
+  --chart-series-5: #bf3989;
+  --chart-series-6: #1b7c83;
+  --chart-series-7: #9a6700;
+  --chart-series-8: #6e7781;
+
+  --chart-band-up-1: #f6c89a;
+  --chart-band-up-2: #f0a668;
+  --chart-band-up-3: #e8843c;
+  --chart-band-up-4: #cf6b1f;
+  --chart-band-up-5: #b25711;
+  --chart-band-up-6: #8f450a;
+
+  --chart-band-down-1: #a6d4e8;
+  --chart-band-down-2: #74b4d4;
+  --chart-band-down-3: #4a94bd;
+  --chart-band-down-4: #2f74a0;
+  --chart-band-down-5: #215a7f;
+  --chart-band-down-6: #17455f;
+
+  --chart-text: #55637a;
+  --chart-text-strong: #1b2430;
+  --chart-muted: #7c8798;
+  --chart-axis-line: #d3dbe5;
+  --chart-split-line: #e6ebf1;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #cbd5e1;
+
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.08);
+  --shadow-md: 0 4px 14px rgba(16, 24, 40, 0.1);
+  --shadow-lg: 0 12px 36px rgba(16, 24, 40, 0.14);
+}

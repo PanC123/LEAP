@@ -1,0 +1,51 @@
+venv
+data.json
+
+# 本地开发
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# 运行时数据
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# 测试产物
+reports/
+artifacts/
+
+# 编辑器 / 系统
+.DS_Store
+.idea/
+.vscode/
+
+# WorkBuddy 本地工作状态（不纳入版本库）
+.workbuddy/
+
+# 构建产物
+dist/
+coverage.out
+web/node_modules/
+web/dist/
+internal/webui/dist/
+
+# 前端产物目录需保留占位文件（go:embed 依赖目录存在且非空）。
+# 注意：必须先 un-ignore 目录本身，否则文件级例外无效。
+!/internal/webui/dist/
+!/internal/webui/dist/.gitkeep
+!/internal/webui/dist/index.html
+# 真实构建产物不入库
+/internal/webui/dist/app.js
+/internal/webui/dist/app.css
+/internal/webui/dist/chunks/
+/internal/webui/dist/assets/
+# 品牌资源由 web/public/ 在构建时拷入，源文件入库、产物不入库
+/internal/webui/dist/favicon.ico
+/internal/webui/dist/logo.png
+/internal/webui/dist/logo-mark.png
+
+# 内部设计/环境文档：仅本地保留，不随公开仓库发布
+/docs/
