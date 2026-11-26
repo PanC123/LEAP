@@ -696,3 +696,59 @@ func TestCleanupTasksBefore(t *testing.T) {
 		t.Errorf("新任务被误删: %v", err)
 	}
 }
+
+// TestSampleBandwidthUnitMigration 验证 schema_version<10 的旧库会把采样点带宽
+// 从 bytes/s 修正为 bit/s，且迁移只执行一次。
+func TestSampleBandwidthUnitMigration(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("打开 store 失败: %v", err)
+	}
+	now := time.Now().UTC()
+	if err := s.UpsertSample([]SampleRow{{
+		TaskID: "tsk_bw", SlaveID: "slv_a", TS: now, UploadBps: 1000, DownloadBps: 500,
+	}}); err != nil {
+		t.Fatalf("写入采样点失败: %v", err)
+	}
+	// 模拟旧版本库：当前 Open 已写入 10，改回 9 后重开触发迁移。
+	if _, err := s.DB().Exec(`UPDATE schema_meta SET value='9' WHERE key='schema_version'`); err != nil {
+		t.Fatalf("设置旧版本失败: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("关闭 store 失败: %v", err)
+	}
+
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatalf("重新打开 store 失败: %v", err)
+	}
+	defer s2.Close()
+	rows, err := s2.ListSamples("tsk_bw", "slv_a", time.Time{}, 0)
+	if err != nil {
+		t.Fatalf("读取采样点失败: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("采样点数 = %d, 期望 1", len(rows))
+	}
+	if rows[0].UploadBps != 8000 || rows[0].DownloadBps != 4000 {
+		t.Errorf("迁移后带宽 = (%v, %v), 期望 (8000, 4000)", rows[0].UploadBps, rows[0].DownloadBps)
+	}
+
+	// 再开一次不应再次放大（幂等）。
+	if err := s2.Close(); err != nil {
+		t.Fatalf("关闭 store 失败: %v", err)
+	}
+	s3, err := Open(dir)
+	if err != nil {
+		t.Fatalf("第三次打开 store 失败: %v", err)
+	}
+	defer s3.Close()
+	rows, err = s3.ListSamples("tsk_bw", "slv_a", time.Time{}, 0)
+	if err != nil {
+		t.Fatalf("读取采样点失败: %v", err)
+	}
+	if len(rows) != 1 || rows[0].UploadBps != 8000 {
+		t.Errorf("二次迁移后带宽 = %+v, 期望仍为 8000", rows)
+	}
+}

@@ -191,8 +191,8 @@ func (a *Aggregator) Ingest(rep protocol.ReportRequest) {
 	if !agg.prevAt.IsZero() && !rep.Timestamp.Before(agg.prevAt) {
 		dt := rep.Timestamp.Sub(agg.prevAt).Seconds()
 		if dt > 0 {
-			agg.uploadBps = rateOf(load.BytesUploaded, agg.prevLoad.BytesUploaded, dt)
-			agg.downloadBps = rateOf(load.BytesDownloaded, agg.prevLoad.BytesDownloaded, dt)
+			agg.uploadBps = rateOf(load.BytesUploaded, agg.prevLoad.BytesUploaded, dt) * bitsPerByte
+			agg.downloadBps = rateOf(load.BytesDownloaded, agg.prevLoad.BytesDownloaded, dt) * bitsPerByte
 		}
 	}
 	// 本拍增量（落库口径）：累计值之差；计数器归零时，新值整体就是增量。

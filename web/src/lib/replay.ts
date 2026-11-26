@@ -41,6 +41,8 @@ export interface ReplayGroup {
   up: number;
   /** 各 slave 下载速率之和（bit/s）。 */
   down: number;
+  /** 本桶完成的请求数（1s 时间桶 ≈ TPS；缺失桶为 0）。 */
+  tps: number;
   /** 组内最大的 p50（ms，per-slave，仅旧报告兜底用）。 */
   p50: number;
   /** 组内最大的 p95（ms，per-slave，仅旧报告兜底用）。 */
@@ -247,10 +249,52 @@ export function buildReplay(rows: SampleRow[], resolveRole: RoleResolver): Repla
     workerBuckets.set(bucket, bucketMap);
   }
 
+  // 回放时间轴必须补齐 1s 空桶：各 slave 的上报时刻天然错开，如果只画有样本的桶，
+  // 某个 slave 在某一秒没有样本就会被当成 0，曲线出现规律性的锯齿/断点。
+  // 这里用「每个 slave 最近一次样本」跨桶延续，得到与实时 1Hz 曲线一致的连续序列。
+  const observedBuckets = Array.from(new Set([...workerBuckets.keys(), ...monitorBuckets.keys()])).sort(
+    (a, b) => a - b,
+  );
+  const grid: number[] = [];
+  if (observedBuckets.length > 0) {
+    const start = observedBuckets[0];
+    const end = observedBuckets[observedBuckets.length - 1];
+    // 防御异常长的任务：1s 网格最多 20000 个点（约 5.5 小时），超出则退回真实桶。
+    if ((end - start) / REPLAY_BUCKET_MS + 1 <= 20000) {
+      for (let t = start; t <= end; t += REPLAY_BUCKET_MS) {
+        grid.push(t);
+      }
+    } else {
+      grid.push(...observedBuckets);
+    }
+  }
+
   const workerGroups = new Map<number, ReplayGroup>();
-  for (const [bucket, bucketMap] of workerBuckets) {
+  const latestWorker = new Map<string, SampleRow>();
+  for (const bucket of grid) {
+    const bucketMap = workerBuckets.get(bucket);
+    // TPS 是「本桶增量」，不能把上一桶的增量延续下来。
+    let tps = 0;
+    if (bucketMap) {
+      for (const [key, row] of bucketMap) {
+        if (row.slave_id) {
+          latestWorker.set(key, row);
+        }
+        tps += row.completed_ok;
+      }
+    }
     const g = emptyWorkerGroup(bucket);
-    for (const row of bucketMap.values()) {
+    g.tps = tps;
+    // 老数据没有 slave_id，无法跨桶延续；只保留当前桶里的行。
+    const rowsForGroup: SampleRow[] = Array.from(latestWorker.values());
+    if (bucketMap) {
+      for (const row of bucketMap.values()) {
+        if (!row.slave_id) {
+          rowsForGroup.push(row);
+        }
+      }
+    }
+    for (const row of rowsForGroup) {
       g.target += row.target_concurrency;
       g.actual += row.actual_concurrency;
       g.up += row.upload_bps;
@@ -279,51 +323,60 @@ export function buildReplay(rows: SampleRow[], resolveRole: RoleResolver): Repla
   }
 
   const monitorGroups = new Map<number, MonitorGroup>();
-  for (const [bucket, bucketMap] of monitorBuckets) {
-    const g = emptyMonitorGroup(bucket);
-    for (const row of bucketMap.values()) {
-      const detail = (row as unknown as { os_detail?: Record<string, unknown> }).os_detail ?? {};
-      g.nodes++;
-      g.cpu += num(row.cpu_percent);
-      g.memUsed += row.mem_used_bytes;
-      // 磁盘速率在 sample 表里是**独立列**（不是 os_detail 的键）。
-      g.diskRead += num(row.disk_read_bps);
-      g.diskWrite += num(row.disk_write_bps);
-      g.netRx += num(row.nic_rx_bps) || num(detail.net_rx_bps);
-      g.netTx += num(row.nic_tx_bps) || num(detail.net_tx_bps);
-      g.netUtil += num(detail.net_util_percent);
-      for (const [iface, v] of Object.entries(
-        (detail.net_util_percent_by_iface as Record<string, number>) ?? {},
-      )) {
-        g.netUtilByIface[iface] = (g.netUtilByIface[iface] ?? 0) + num(v);
+  const latestMonitor = new Map<string, SampleRow>();
+  if (monitorBuckets.size > 0) {
+    for (const bucket of grid) {
+      const bucketMap = monitorBuckets.get(bucket);
+      if (bucketMap) {
+        for (const [key, row] of bucketMap) {
+          latestMonitor.set(key, row);
+        }
       }
-      g.diskUtil += num(detail.disk_io_util_percent);
-      g.diskAwait += num(detail.disk_await_ms);
-      g.diskReadIops += num(detail.disk_read_iops);
-      g.diskWriteIops += num(detail.disk_write_iops);
-      g.cpuUser += num(detail.cpu_user_percent);
-      g.cpuSys += num(detail.cpu_system_percent);
-      g.cpuIowait += num(detail.cpu_iowait_percent);
-      g.cpuIdle += num(detail.cpu_idle_percent);
-      g.memTotal += num(detail.mem_total_bytes);
-      g.memCache += num(detail.mem_cache_bytes);
-      g.memBuffer += num(detail.mem_buffer_bytes);
-      g.memAnon += num(detail.mem_anon_bytes);
-      g.memSlab += num(detail.mem_slab_bytes);
-      g.memSwapUsed += num(detail.mem_swap_used_bytes);
-      g.memSwapTotal += num(detail.mem_swap_total_bytes);
-      for (const [iface, v] of Object.entries(
-        (detail.net_rx_bps_by_iface as Record<string, number>) ?? {},
-      )) {
-        g.netRxByIface[iface] = (g.netRxByIface[iface] ?? 0) + num(v);
+      const g = emptyMonitorGroup(bucket);
+      for (const row of latestMonitor.values()) {
+        const detail = (row as unknown as { os_detail?: Record<string, unknown> }).os_detail ?? {};
+        g.nodes++;
+        g.cpu += num(row.cpu_percent);
+        g.memUsed += row.mem_used_bytes;
+        // 磁盘速率在 sample 表里是**独立列**（不是 os_detail 的键）。
+        g.diskRead += num(row.disk_read_bps);
+        g.diskWrite += num(row.disk_write_bps);
+        g.netRx += num(row.nic_rx_bps) || num(detail.net_rx_bps);
+        g.netTx += num(row.nic_tx_bps) || num(detail.net_tx_bps);
+        g.netUtil += num(detail.net_util_percent);
+        for (const [iface, v] of Object.entries(
+          (detail.net_util_percent_by_iface as Record<string, number>) ?? {},
+        )) {
+          g.netUtilByIface[iface] = (g.netUtilByIface[iface] ?? 0) + num(v);
+        }
+        g.diskUtil += num(detail.disk_io_util_percent);
+        g.diskAwait += num(detail.disk_await_ms);
+        g.diskReadIops += num(detail.disk_read_iops);
+        g.diskWriteIops += num(detail.disk_write_iops);
+        g.cpuUser += num(detail.cpu_user_percent);
+        g.cpuSys += num(detail.cpu_system_percent);
+        g.cpuIowait += num(detail.cpu_iowait_percent);
+        g.cpuIdle += num(detail.cpu_idle_percent);
+        g.memTotal += num(detail.mem_total_bytes);
+        g.memCache += num(detail.mem_cache_bytes);
+        g.memBuffer += num(detail.mem_buffer_bytes);
+        g.memAnon += num(detail.mem_anon_bytes);
+        g.memSlab += num(detail.mem_slab_bytes);
+        g.memSwapUsed += num(detail.mem_swap_used_bytes);
+        g.memSwapTotal += num(detail.mem_swap_total_bytes);
+        for (const [iface, v] of Object.entries(
+          (detail.net_rx_bps_by_iface as Record<string, number>) ?? {},
+        )) {
+          g.netRxByIface[iface] = (g.netRxByIface[iface] ?? 0) + num(v);
+        }
+        for (const [iface, v] of Object.entries(
+          (detail.net_tx_bps_by_iface as Record<string, number>) ?? {},
+        )) {
+          g.netTxByIface[iface] = (g.netTxByIface[iface] ?? 0) + num(v);
+        }
       }
-      for (const [iface, v] of Object.entries(
-        (detail.net_tx_bps_by_iface as Record<string, number>) ?? {},
-      )) {
-        g.netTxByIface[iface] = (g.netTxByIface[iface] ?? 0) + num(v);
-      }
+      monitorGroups.set(bucket, g);
     }
-    monitorGroups.set(bucket, g);
   }
 
   const sortedMonitor = sortGroups(monitorGroups);
@@ -332,15 +385,20 @@ export function buildReplay(rows: SampleRow[], resolveRole: RoleResolver): Repla
     .sort()
     .map((id) => {
       const byBucket = monitorNodeBuckets.get(id) ?? new Map<number, SampleRow>();
-      const values = (pick: (row: SampleRow, detail: Record<string, unknown>) => number) =>
-        monitorTs.map((ts) => {
+      const values = (pick: (row: SampleRow, detail: Record<string, unknown>) => number) => {
+        let last: SampleRow | undefined;
+        return monitorTs.map((ts) => {
           const row = byBucket.get(ts);
-          if (!row) {
+          if (row) {
+            last = row;
+          }
+          if (!last) {
             return 0;
           }
-          const detail = (row as unknown as { os_detail?: Record<string, unknown> }).os_detail ?? {};
-          return pick(row, detail);
+          const detail = (last as unknown as { os_detail?: Record<string, unknown> }).os_detail ?? {};
+          return pick(last, detail);
         });
+      };
       return {
         id,
         cpu: values((row) => num(row.cpu_percent)),
@@ -375,6 +433,7 @@ function emptyWorkerGroup(ts: number): ReplayGroup {
     actual: 0,
     up: 0,
     down: 0,
+    tps: 0,
     p50: 0,
     p95: 0,
     p99: 0,

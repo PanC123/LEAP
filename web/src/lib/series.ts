@@ -131,6 +131,31 @@ export function buildLatencySeries(frames: Frame[]): {
 }
 
 /**
+ * buildTpsSeries 构造 TPS 曲线（每秒完成成功数）。
+ *
+ * 后端帧里的 completedOk 是**累计完成数**，因此 TPS 必须由相邻帧差分得到，
+ * 不能直接把 completedOk 画成折线（那样是一条只增不减的累计曲线）。
+ */
+export function buildTpsSeries(frames: Frame[]): {
+  ts: number[];
+  tps: number[];
+} {
+  const ts: number[] = [];
+  const tps: number[] = [];
+  for (let i = 1; i < frames.length; i += 1) {
+    const prev = frames[i - 1];
+    const cur = frames[i];
+    const dt = (cur.ts - prev.ts) / 1000;
+    if (dt <= 0) {
+      continue;
+    }
+    ts.push(cur.ts);
+    tps.push(Math.max(0, (cur.completedOk - prev.completedOk) / dt));
+  }
+  return { ts, tps };
+}
+
+/**
  * buildThroughputSeries 构造上传/下载速率两条线（全局）。
  */
 export function buildThroughputSeries(frames: Frame[]): {

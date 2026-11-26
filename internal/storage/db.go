@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/PanC123/LEAP/internal/crypt"
@@ -22,7 +23,7 @@ import (
 const DBFileName = "bench.db"
 
 // SchemaVersion 是当前表结构版本（每次列名/结构变更时递增）。
-const SchemaVersion = "9"
+const SchemaVersion = "10"
 
 // 错误哨兵。
 var (
@@ -116,6 +117,9 @@ func (s *Store) migrate() error {
 	if err := s.migrateSampleUniqueIndex(); err != nil {
 		return err
 	}
+	if err := s.migrateSampleBandwidthUnits(); err != nil {
+		return err
+	}
 	// 请求明细已改为 master 数据目录下的 CSV 文件，旧库里的空表直接移除。
 	if _, err := s.db.Exec(`DROP TABLE IF EXISTS request_log`); err != nil {
 		return fmt.Errorf("移除旧 request_log 表失败: %w", err)
@@ -146,6 +150,38 @@ func (s *Store) migrateSampleColumns() error {
 		if _, err := s.db.Exec(stmt); err != nil {
 			return fmt.Errorf("迁移 sample 表列名 %s → %s 失败: %w", r.old, r.new, err)
 		}
+	}
+	return nil
+}
+
+// migrateSampleBandwidthUnits 把旧采样点的带宽从 bytes/s 修正为 bit/s。
+//
+// 历史原因：master 聚合 slave 的累计字节差分时漏乘 8，导致 sample.upload_bps /
+// download_bps 存的是 bytes/s，而实时图表来自 slave 的 rep.Bandwidth（bit/s）。
+// 同一个任务在「实时」与「历史报告」里相差 8 倍。
+//
+// schema_version < 10 的库执行一次；新库没有历史采样点，直接跳过。
+// 注意必须在 migrateSampleColumns 之后执行（旧列名 bytes_* 已被重命名）。
+func (s *Store) migrateSampleBandwidthUnits() error {
+	var version string
+	err := s.db.QueryRow(`SELECT value FROM schema_meta WHERE key='schema_version'`).Scan(&version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("读取 schema 版本失败: %w", err)
+	}
+	n, err := strconv.Atoi(version)
+	if err != nil {
+		return fmt.Errorf("解析 schema 版本 %q 失败: %w", version, err)
+	}
+	if n >= 10 {
+		return nil
+	}
+	if _, err := s.db.Exec(`UPDATE sample
+		SET upload_bps = upload_bps * 8,
+		    download_bps = download_bps * 8`); err != nil {
+		return fmt.Errorf("迁移采样点带宽单位失败: %w", err)
 	}
 	return nil
 }

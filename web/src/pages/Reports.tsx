@@ -49,6 +49,8 @@ export default function Reports(): JSX.Element {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   useAutoDismiss(message, setMessage);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const reloadList = useCallback(async () => {
@@ -172,31 +174,50 @@ export default function Reports(): JSX.Element {
         bySlave.set(s.slave_id, s);
         buckets.set(bucket, bySlave);
       }
-      const ts = Array.from(buckets.keys()).sort((a, b) => a - b);
+      const observed = Array.from(buckets.keys()).sort((a, b) => a - b);
+      // 与 buildReplay 一样补齐 1s 空桶：某个 slave 这一秒没有样本时沿用最近值，
+      // 否则堆叠面积会出现规律性缺口，看起来像断线。
+      const ts: number[] = [];
+      if (observed.length > 0) {
+        const start = observed[0];
+        const end = observed[observed.length - 1];
+        if ((end - start) / 1000 + 1 <= 20000) {
+          for (let t = start; t <= end; t += 1000) {
+            ts.push(t);
+          }
+        } else {
+          ts.push(...observed);
+        }
+      }
       const ids = new Set<string>();
       for (const bySlave of buckets.values()) {
         for (const id of bySlave.keys()) {
-          ids.add(id);
+          if (id) {
+            ids.add(id);
+          }
         }
       }
-      const slices: BandwidthSlice[] = Array.from(ids).sort().map((id) => ({
-        id,
-        label: slaveNameMap.get(id) ?? id,
-        up: ts.map((t) => {
-          const s = buckets.get(t)?.get(id);
-          if (!s) {
-            return 0;
+      const slices: BandwidthSlice[] = Array.from(ids).sort().map((id) => {
+        let up = 0;
+        let down = 0;
+        const upValues: number[] = [];
+        const downValues: number[] = [];
+        for (const t of ts) {
+          const row = buckets.get(t)?.get(id);
+          if (row) {
+            up = role === 'monitor' ? row.nic_tx_bps : row.upload_bps;
+            down = role === 'monitor' ? row.nic_rx_bps : row.download_bps;
           }
-          return role === 'monitor' ? s.nic_tx_bps : s.upload_bps;
-        }),
-        down: ts.map((t) => {
-          const s = buckets.get(t)?.get(id);
-          if (!s) {
-            return 0;
-          }
-          return role === 'monitor' ? s.nic_rx_bps : s.download_bps;
-        }),
-      }));
+          upValues.push(up);
+          downValues.push(down);
+        }
+        return {
+          id,
+          label: slaveNameMap.get(id) ?? id,
+          up: upValues,
+          down: downValues,
+        };
+      });
       return { ts, slices };
     };
     return { worker: pick('worker'), monitor: pick('monitor') };
@@ -328,20 +349,109 @@ export default function Reports(): JSX.Element {
   }, [replay.monitor, replay.monitorNodes, slaveNameMap]);
 
   /** actDelete 删除一份报告并刷新列表。 */
-  const actDelete = async (id: string) => {
+  const actDelete = async (targetId: string) => {
     setError('');
     setMessage('');
     try {
-      await api.deleteTask(id);
+      await api.deleteTask(targetId);
+      setSelected((prev) => {
+        const next = new Set(prev);
+        next.delete(targetId);
+        return next;
+      });
       setMessage('报告已删除');
-      const rows = await api.tasks();
-      setTasks(rows);
+      await reloadList();
+      // 如果在详情页删除了当前报告，必须显式回到列表；列表页的删除按钮
+      // 会 stopPropagation，不会再触发行点击跳详情。
+      if (id === targetId) {
+        navigate('/reports');
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '删除失败');
     }
   };
 
+  /** actBulkDelete 批量删除选中的报告；运行中的任务不可删除。 */
+  const actBulkDelete = async () => {
+    const ids = tasks
+      .filter((t) => selected.has(t.id) && t.status !== 'running')
+      .map((t) => t.id);
+    if (ids.length === 0) {
+      return;
+    }
+    if (!window.confirm(`确认删除选中的 ${ids.length} 份报告？\n采样点与汇总会一并删除，且不可恢复。`)) {
+      return;
+    }
+    setBulkBusy(true);
+    setError('');
+    setMessage('');
+    let deleted = 0;
+    let failed = 0;
+    for (const taskId of ids) {
+      try {
+        await api.deleteTask(taskId);
+        deleted += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setSelected(new Set());
+    await reloadList();
+    if (id && ids.includes(id)) {
+      navigate('/reports');
+    }
+    if (failed > 0) {
+      setError(`已删除 ${deleted} 份，${failed} 份删除失败`);
+    } else {
+      setMessage(`已删除 ${deleted} 份报告`);
+    }
+    setBulkBusy(false);
+  };
+
+  const selectableTasks = tasks.filter((t) => t.status !== 'running');
+  const allSelected =
+    selectableTasks.length > 0 && selectableTasks.every((t) => selected.has(t.id));
+  const toggleSelected = (taskId: string, checked: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.add(taskId);
+      } else {
+        next.delete(taskId);
+      }
+      return next;
+    });
+  };
+
   const listColumns: Column<TaskRow>[] = [
+    {
+      key: 'select',
+      title: (
+        <input
+          type="checkbox"
+          aria-label="全选可删除报告"
+          checked={allSelected}
+          onChange={(e) => {
+            setSelected(
+              e.target.checked ? new Set(selectableTasks.map((t) => t.id)) : new Set(),
+            );
+          }}
+          onClick={(e) => e.stopPropagation()}
+        />
+      ),
+      width: '40px',
+      render: (t) => (
+        <input
+          type="checkbox"
+          aria-label={`选择报告 ${t.name || t.id}`}
+          checked={selected.has(t.id)}
+          disabled={t.status === 'running'}
+          title={t.status === 'running' ? '运行中的任务请先停止' : '选择该报告'}
+          onChange={(e) => toggleSelected(t.id, e.target.checked)}
+          onClick={(e) => e.stopPropagation()}
+        />
+      ),
+    },
     {
       key: 'name',
       title: '名称',
@@ -377,7 +487,10 @@ export default function Reports(): JSX.Element {
         <div className="row row--tight">
           <button
             className="btn btn--secondary btn--sm"
-            onClick={() => navigate(`/reports/${t.id}`)}
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate(`/reports/${t.id}`);
+            }}
           >
             详情
           </button>
@@ -385,7 +498,8 @@ export default function Reports(): JSX.Element {
             className="btn btn--danger btn--sm"
             disabled={t.status === 'running'}
             title={t.status === 'running' ? '运行中的任务请先停止' : '删除该报告及其采样数据'}
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               if (!window.confirm(`确认删除报告「${t.name || t.id}」？\n该任务的采样点与汇总会一并删除，且不可恢复。`)) {
                 return;
               }
@@ -700,6 +814,25 @@ export default function Reports(): JSX.Element {
               </div>
               <div>
                 <div className="field__label" style={{ marginBottom: 'var(--space-2)' }}>
+                  TPS（每秒完成成功数，聚合自全部压测节点）
+                </div>
+                <TimeSeries
+                  theme={theme}
+                  height={200}
+                  xMin={axisMin}
+                  xMax={axisMax}
+                  series={[
+                    {
+                      id: 'r-tps',
+                      label: 'TPS',
+                      area: true,
+                      points: replay.worker.map((g) => ({ ts: g.ts, value: g.tps })),
+                    },
+                  ]}
+                />
+              </div>
+              <div>
+                <div className="field__label" style={{ marginBottom: 'var(--space-2)' }}>
                   压测带宽（bit/s，按 worker 堆叠，上传为正 / 下载为负）
                 </div>
                 <BandwidthStack
@@ -748,9 +881,18 @@ export default function Reports(): JSX.Element {
       <PageHeader
         title="历史报告"
         actions={
-          <button className="btn btn--secondary btn--sm" onClick={() => void reloadList()}>
-            刷新
-          </button>
+          <div className="row row--tight">
+            <button
+              className="btn btn--danger btn--sm"
+              disabled={selected.size === 0 || bulkBusy}
+              onClick={() => void actBulkDelete()}
+            >
+              {bulkBusy ? '删除中…' : `批量删除${selected.size > 0 ? `（${selected.size}）` : ''}`}
+            </button>
+            <button className="btn btn--secondary btn--sm" onClick={() => void reloadList()}>
+              刷新
+            </button>
+          </div>
         }
       />
 

@@ -22,6 +22,7 @@ import {
   buildLatencySeries,
   buildMonitorSeries,
   buildSliceSeries,
+  buildTpsSeries,
   filterSlices,
   trimFrames,
 } from '../lib/series';
@@ -89,6 +90,7 @@ export default function Concurrent(): JSX.Element {
   const sliceData = useMemo(() => buildSliceSeries(windowed), [windowed]);
   const conc = useMemo(() => buildConcurrencySeries(windowed), [windowed]);
   const lat = useMemo(() => buildLatencySeries(windowed), [windowed]);
+  const tpsSeries = useMemo(() => buildTpsSeries(windowed), [windowed]);
   const monitor = useMemo(() => buildMonitorSeries(windowed), [windowed]);
   const workerSlices = useMemo(() => filterSlices(sliceData.slices, 'worker'), [sliceData.slices]);
   const monitorSlices = useMemo(() => filterSlices(sliceData.slices, 'monitor'), [sliceData.slices]);
@@ -239,55 +241,6 @@ export default function Concurrent(): JSX.Element {
             rampSeconds={rampSeconds}
           />
 
-          <Panel title="并发" subtitle="目标 / 实际">
-            <TimeSeries
-              theme={theme}
-              height={220}
-              series={[
-                {
-                  id: 'c-target',
-                  label: '目标并发',
-                  dashed: true,
-                  points: conc.ts.map((t, i) => ({ ts: t, value: conc.target[i] })),
-                },
-                {
-                  id: 'c-actual',
-                  label: '实际并发',
-                  area: true,
-                  points: conc.ts.map((t, i) => ({ ts: t, value: conc.actual[i] })),
-                },
-              ]}
-            />
-          </Panel>
-
-          <Panel title="压测带宽" subtitle="上传为正、下载为负（聚合自压测节点）">
-            <BandwidthStack ts={sliceData.ts} slices={workerSlices} theme={theme} height={240} />
-          </Panel>
-
-          <Panel title="监控节点网卡带宽" subtitle="聚合自监控节点（monitor）：上方为发送、下方为接收">
-            <BandwidthStack ts={sliceData.ts} slices={monitorSlices} theme={theme} height={240} />
-          </Panel>
-
-          <Panel title="延迟分位" subtitle="所有 slave 的请求合并后计算">
-            <TimeSeries
-              theme={theme}
-              height={200}
-              unit="ms"
-              logScale
-              series={[
-                { id: 'l-p50', label: 'p50', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p50[i] })) },
-                { id: 'l-p95', label: 'p95', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p95[i] })) },
-                { id: 'l-p99', label: 'p99', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p99[i] })) },
-              ]}
-            />
-          </Panel>
-
-          <Panel title="监控节点资源" subtitle="以下指标全部聚合自 monitor 节点">
-            <MonitorCharts data={monitor} theme={theme} compact />
-          </Panel>
-
-          <MonitorFlowTop items={meta.snapshot?.monitor_flows ?? []} />
-
           {last ? (
             <Panel title="当前累计">
               <div className="dl">
@@ -328,6 +281,71 @@ export default function Concurrent(): JSX.Element {
               </div>
             </Panel>
           ) : null}
+
+          <Panel title="并发" subtitle="目标 / 实际">
+            <TimeSeries
+              theme={theme}
+              height={220}
+              series={[
+                {
+                  id: 'c-target',
+                  label: '目标并发',
+                  dashed: true,
+                  points: conc.ts.map((t, i) => ({ ts: t, value: conc.target[i] })),
+                },
+                {
+                  id: 'c-actual',
+                  label: '实际并发',
+                  area: true,
+                  points: conc.ts.map((t, i) => ({ ts: t, value: conc.actual[i] })),
+                },
+              ]}
+            />
+          </Panel>
+
+          <Panel title="TPS" subtitle="每秒完成成功数（聚合自压测节点）">
+            <TimeSeries
+              theme={theme}
+              height={200}
+              series={[
+                {
+                  id: 'c-tps',
+                  label: 'TPS',
+                  area: true,
+                  points: tpsSeries.ts.map((t, i) => ({ ts: t, value: tpsSeries.tps[i] })),
+                },
+              ]}
+            />
+          </Panel>
+
+          <Panel title="压测带宽" subtitle="上传为正、下载为负（聚合自压测节点）">
+            <BandwidthStack ts={sliceData.ts} slices={workerSlices} theme={theme} height={240} />
+          </Panel>
+
+          <Panel title="监控节点网卡带宽" subtitle="聚合自监控节点（monitor）：上方为发送、下方为接收">
+            <BandwidthStack ts={sliceData.ts} slices={monitorSlices} theme={theme} height={240} />
+          </Panel>
+
+          <Panel title="延迟分位" subtitle="所有 slave 的请求合并后计算">
+            <TimeSeries
+              theme={theme}
+              height={200}
+              unit="ms"
+              logScale
+              series={[
+                { id: 'l-p50', label: 'p50', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p50[i] })) },
+                { id: 'l-p95', label: 'p95', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p95[i] })) },
+                { id: 'l-p99', label: 'p99', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p99[i] })) },
+              ]}
+            />
+          </Panel>
+
+          <Panel title="监控节点资源" subtitle="以下指标全部聚合自 monitor 节点">
+            <MonitorCharts data={monitor} theme={theme} compact />
+          </Panel>
+
+          <MonitorFlowTop items={meta.snapshot?.monitor_flows ?? []} />
+
         </div>
       </div>
     </>
