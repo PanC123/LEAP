@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -59,6 +60,19 @@ func (m *artifactManager) recordPip(ctx context.Context, rec *artifactRecorder, 
 	runCtx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	python := m.setting("python_path", "python3")
+	if out, err := exec.CommandContext(ctx, python, "-m", "pip", "--version").Output(); err == nil {
+		fields := strings.Fields(string(out))
+		if len(fields) >= 2 {
+			parts := strings.SplitN(fields[1], ".", 3)
+			if len(parts) >= 2 {
+				major, _ := strconv.Atoi(parts[0])
+				minor, _ := strconv.Atoi(parts[1])
+				if major < 22 || (major == 22 && minor < 2) {
+					return fmt.Errorf("pip 版本过旧（%s），--report 需要 pip >= 22.2；请升级 pip 或配置更新的 python3", fields[1])
+				}
+			}
+		}
+	}
 	args := []string{"-m", "pip", "install", "--dry-run", "--ignore-installed", "--no-input",
 		"--disable-pip-version-check", "--no-cache-dir", "--prefer-binary",
 		"--report", reportPath, "-r", reqPath, "--index-url", fetchURL}
