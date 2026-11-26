@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/PanC123/LEAP/internal/protocol"
 )
 
 type pipReport struct {
@@ -25,12 +28,23 @@ type pipReport struct {
 
 // recordPip 用 pip 的 dry-run report 解析全部下载 URL，再逐个请求。
 // 这样不依赖 Artifactory 私有格式，兼容 pypi 和虚拟仓库。
-func (m *artifactManager) recordPip(ctx context.Context, rec *artifactRecorder, requirements, indexURL string) error {
+func (m *artifactManager) recordPip(ctx context.Context, rec *artifactRecorder, requirements, indexURL string, cred *protocol.CredentialSpec) error {
 	if strings.TrimSpace(requirements) == "" {
 		return errors.New("requirements.txt 内容为空")
 	}
 	if indexURL == "" {
 		indexURL = "https://pypi.org/simple"
+	}
+	fetchURL := indexURL
+	trustedHost := ""
+	if cred != nil {
+		if u, err := url.Parse(indexURL); err == nil && u.Host != "" {
+			trustedHost = u.Hostname()
+			if cred.Kind == "basic" {
+				u.User = url.UserPassword(cred.Username, cred.Secret)
+				fetchURL = u.String()
+			}
+		}
 	}
 	dir, err := os.MkdirTemp("", "leap-pip-")
 	if err != nil {
@@ -47,7 +61,10 @@ func (m *artifactManager) recordPip(ctx context.Context, rec *artifactRecorder, 
 	python := m.setting("python_path", "python3")
 	args := []string{"-m", "pip", "install", "--dry-run", "--ignore-installed", "--no-input",
 		"--disable-pip-version-check", "--no-cache-dir", "--prefer-binary",
-		"--report", reportPath, "-r", reqPath, "--index-url", indexURL}
+		"--report", reportPath, "-r", reqPath, "--index-url", fetchURL}
+	if strings.HasPrefix(fetchURL, "http://") && trustedHost != "" {
+		args = append(args, "--trusted-host", trustedHost)
+	}
 	cmd := exec.CommandContext(runCtx, python, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PIP_DISABLE_PIP_VERSION_CHECK=1")

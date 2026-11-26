@@ -1483,9 +1483,17 @@ func (m *Master) handleCreateArtifactRecording(w http.ResponseWriter, r *http.Re
 		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "请求体解析失败")
 		return
 	}
+	var cred *protocol.CredentialSpec
+	if req.CredentialID != "" && m.keyring != nil {
+		if row, err := m.store.GetCredential(req.CredentialID); err == nil {
+			if plain, err := m.keyring.Decrypt(row.SecretCT, row.SecretNonce); err == nil {
+				cred = &protocol.CredentialSpec{Kind: row.Kind, Username: row.Username, Secret: string(plain)}
+			}
+		}
+	}
 	id, err := m.artifacts.Start(r.Context(), artifactStartRequest{
-		Tool: tool, Name: req.Name, Domain: req.Domain, Source: req.Source, Content: req.Content,
-	})
+		Tool: tool, Name: req.Name, Domain: req.Domain, Source: req.Source, Content: req.Content, CredentialID: req.CredentialID,
+	}, cred)
 	if err != nil {
 		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, err.Error())
 		return

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/PanC123/LEAP/internal/protocol"
 )
 
 func TestCollectNpmURLs(t *testing.T) {
@@ -56,7 +58,7 @@ func TestArtifactRecorderFetch(t *testing.T) {
 	defer srv.Close()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "rec.jsonl")
-	rec, err := newArtifactRecorder(path)
+	rec, err := newArtifactRecorder(path, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,5 +78,27 @@ func TestArtifactRecorderFetch(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"type":"request"`) || !strings.Contains(string(raw), `"bytes":5`) {
 		t.Fatalf("unexpected jsonl: %s", raw)
+	}
+}
+
+func TestArtifactRecorderAuthOnlyTargetHost(t *testing.T) {
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	rec, err := newArtifactRecorder(filepath.Join(t.TempDir(), "a.jsonl"), &protocol.CredentialSpec{
+		Kind: "basic", Username: "admin", Secret: "secret",
+	}, srv.URL+"/artifactory/api/npm/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := rec.Fetch(context.Background(), http.MethodGet, srv.URL+"/pkg.tgz", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	rec.Close()
+	if gotAuth != "Basic YWRtaW46c2VjcmV0" {
+		t.Fatalf("authorization = %q", gotAuth)
 	}
 }

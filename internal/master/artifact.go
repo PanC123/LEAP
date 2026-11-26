@@ -3,11 +3,13 @@ package master
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/PanC123/LEAP/internal/protocol"
 	"github.com/PanC123/LEAP/internal/storage"
 )
 
@@ -71,14 +74,15 @@ func (m *artifactManager) setting(key, fallback string) string {
 }
 
 type artifactStartRequest struct {
-	Tool    string `json:"tool"`
-	Name    string `json:"name"`
-	Domain  string `json:"domain"`
-	Source  string `json:"source"`
-	Content string `json:"content"`
+	Tool         string `json:"tool"`
+	Name         string `json:"name"`
+	Domain       string `json:"domain"`
+	Source       string `json:"source"`
+	Content      string `json:"content"`
+	CredentialID string `json:"credential_id"`
 }
 
-func (m *artifactManager) Start(ctx context.Context, req artifactStartRequest) (string, error) {
+func (m *artifactManager) Start(ctx context.Context, req artifactStartRequest, cred *protocol.CredentialSpec) (string, error) {
 	tool := strings.TrimSpace(req.Tool)
 	if !validArtifactTool(tool) {
 		return "", errors.New("不支持的制品类型")
@@ -125,7 +129,7 @@ func (m *artifactManager) Start(ctx context.Context, req artifactStartRequest) (
 		return "", err
 	}
 
-	go m.run(id, tool, domain, source, req.Content, path)
+	go m.run(id, tool, domain, source, req.Content, path, cred)
 	return id, nil
 }
 
@@ -137,7 +141,7 @@ func (m *artifactManager) clearActive(id string) {
 	m.mu.Unlock()
 }
 
-func (m *artifactManager) run(id, tool, domain, source, content, path string) {
+func (m *artifactManager) run(id, tool, domain, source, content, path string, cred *protocol.CredentialSpec) {
 	rec, _ := m.store.GetArtifactRecording(id)
 	finish := func(err error, count int) {
 		rec.Status = "ready"
@@ -151,7 +155,7 @@ func (m *artifactManager) run(id, tool, domain, source, content, path string) {
 		m.clearActive(id)
 	}
 
-	recorder, err := newArtifactRecorder(path)
+	recorder, err := newArtifactRecorder(path, cred, domain)
 	if err != nil {
 		finish(err, 0)
 		return
@@ -161,11 +165,11 @@ func (m *artifactManager) run(id, tool, domain, source, content, path string) {
 	defer cancel()
 	switch tool {
 	case artifactNpm:
-		err = m.recordNpm(ctx, recorder, content, domain, source)
+		err = m.recordNpm(ctx, recorder, content, domain, source, cred)
 	case artifactPip:
-		err = m.recordPip(ctx, recorder, content, domain)
+		err = m.recordPip(ctx, recorder, content, domain, cred)
 	case artifactDocker:
-		err = m.recordDocker(ctx, recorder, content, domain)
+		err = m.recordDocker(ctx, recorder, content, domain, cred)
 	}
 	if err == nil && recorder.Count() == 0 {
 		err = errors.New("录制没有产生任何请求")
@@ -318,27 +322,56 @@ func writeArtifactLines(path string, lines []artifactRequestLine) error {
 
 // artifactRecorder 把实际下载到的请求写入 JSONL。
 type artifactRecorder struct {
-	mu     sync.Mutex
-	file   *os.File
-	writer *bufio.Writer
-	client *http.Client
-	seen   map[string]struct{}
-	count  int
-	cache  map[string][]byte
+	mu       sync.Mutex
+	file     *os.File
+	writer   *bufio.Writer
+	client   *http.Client
+	seen     map[string]struct{}
+	count    int
+	cache    map[string][]byte
+	auth     map[string]string
+	authHost string
 }
 
-func newArtifactRecorder(path string) (*artifactRecorder, error) {
+func newArtifactRecorder(path string, cred *protocol.CredentialSpec, domain string) (*artifactRecorder, error) {
 	f, err := os.Create(path)
 	if err != nil {
 		return nil, err
 	}
+	auth, authHost := recordingAuth(cred, domain)
 	return &artifactRecorder{
-		file:   f,
-		writer: bufio.NewWriter(f),
-		client: &http.Client{Timeout: 20 * time.Minute},
-		seen:   make(map[string]struct{}),
-		cache:  make(map[string][]byte),
+		file:     f,
+		writer:   bufio.NewWriter(f),
+		client:   &http.Client{Timeout: 20 * time.Minute},
+		seen:     make(map[string]struct{}),
+		cache:    make(map[string][]byte),
+		auth:     auth,
+		authHost: authHost,
 	}, nil
+}
+
+// recordingAuth 只把凭据用于录制目标所在的同一个 host，避免把凭据发给 CDN。
+func recordingAuth(cred *protocol.CredentialSpec, domain string) (map[string]string, string) {
+	if cred == nil || strings.TrimSpace(domain) == "" {
+		return nil, ""
+	}
+	u, err := url.Parse(domain)
+	if err != nil || u.Host == "" {
+		return nil, ""
+	}
+	headers := map[string]string{}
+	switch cred.Kind {
+	case "basic":
+		headers["Authorization"] = "Basic " + base64.StdEncoding.EncodeToString([]byte(cred.Username+":"+cred.Secret))
+	case "apikey":
+		headers["X-JFrog-Art-Api"] = cred.Secret
+	case "token":
+		headers["Authorization"] = "Bearer " + cred.Secret
+	}
+	if len(headers) == 0 {
+		return nil, ""
+	}
+	return headers, strings.ToLower(u.Host)
 }
 
 func (r *artifactRecorder) Close() {
@@ -378,6 +411,11 @@ func (r *artifactRecorder) Fetch(ctx context.Context, method, rawURL string, hea
 	}
 	if req.Header.Get("User-Agent") == "" {
 		req.Header.Set("User-Agent", "LEAP-artifact-recorder/1")
+	}
+	if len(r.auth) > 0 && strings.EqualFold(req.URL.Host, r.authHost) && req.Header.Get("Authorization") == "" {
+		for k, v := range r.auth {
+			req.Header.Set(k, v)
+		}
 	}
 	start := time.Now()
 	resp, err := r.client.Do(req)
@@ -434,7 +472,7 @@ func sanitizeHeaders(in map[string]string) map[string]string {
 }
 
 // recordNpm 解析 package-lock.json；若传入 package.json，先用 npm 生成 lock。
-func (m *artifactManager) recordNpm(ctx context.Context, rec *artifactRecorder, content, domain, source string) error {
+func (m *artifactManager) recordNpm(ctx context.Context, rec *artifactRecorder, content, domain, source string, cred *protocol.CredentialSpec) error {
 	trimmed := strings.TrimSpace(content)
 	if !strings.HasPrefix(trimmed, "{") {
 		return errors.New("Npm 依赖文件必须是 JSON")
@@ -445,7 +483,7 @@ func (m *artifactManager) recordNpm(ctx context.Context, rec *artifactRecorder, 
 			return errors.New("用 package.json 录制时须填写目标 registry 地址")
 		}
 		var err error
-		lock, err = m.resolveNpmLock(ctx, []byte(content), domain)
+		lock, err = m.resolveNpmLock(ctx, []byte(content), domain, cred)
 		if err != nil {
 			return err
 		}
@@ -466,7 +504,7 @@ func (m *artifactManager) recordNpm(ctx context.Context, rec *artifactRecorder, 
 	return nil
 }
 
-func (m *artifactManager) resolveNpmLock(ctx context.Context, packageJSON []byte, registry string) ([]byte, error) {
+func (m *artifactManager) resolveNpmLock(ctx context.Context, packageJSON []byte, registry string, cred *protocol.CredentialSpec) ([]byte, error) {
 	dir, err := os.MkdirTemp("", "leap-npm-")
 	if err != nil {
 		return nil, err
@@ -474,6 +512,23 @@ func (m *artifactManager) resolveNpmLock(ctx context.Context, packageJSON []byte
 	defer os.RemoveAll(dir)
 	if err := os.WriteFile(filepath.Join(dir, "package.json"), packageJSON, 0o600); err != nil {
 		return nil, err
+	}
+	npmrc := ""
+	if cred != nil && strings.TrimSpace(registry) != "" {
+		if u, err := url.Parse(registry); err == nil && u.Host != "" {
+			authKey := "//" + u.Host + strings.TrimSuffix(u.Path, "/") + "/"
+			switch cred.Kind {
+			case "basic":
+				npmrc = authKey + ":_auth=" + base64.StdEncoding.EncodeToString([]byte(cred.Username+":"+cred.Secret)) + "\nalways-auth=true\n"
+			case "token", "apikey":
+				npmrc = authKey + ":_authToken=" + cred.Secret + "\nalways-auth=true\n"
+			}
+		}
+	}
+	if npmrc != "" {
+		if err := os.WriteFile(filepath.Join(dir, ".npmrc"), []byte(npmrc), 0o600); err != nil {
+			return nil, err
+		}
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()

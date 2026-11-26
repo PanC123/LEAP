@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom';
 import { api, ApiError, ArtifactRecording, ArtifactTool } from '../api/client';
 import { Field, Notice, NumberInput, PageHeader, Panel, StatusBadge } from '../components/ui';
 import { RunningTaskPanel } from '../components/RunningTaskPanel';
+import { ToolIcon } from '../components/ToolIcon';
 import { useFormResources } from '../lib/useFormResources';
 import { useRunningTask } from '../lib/useRunningTask';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
@@ -94,6 +95,7 @@ export default function Artifact(): JSX.Element {
   const [concurrency, setConcurrency] = useState(10);
   const [rampSeconds, setRampSeconds] = useState(10);
   const [credentialId, setCredentialId] = useState('');
+  const [recordingCredentialId, setRecordingCredentialId] = useState('');
   const [importName, setImportName] = useState('导入的制品请求');
   const [importContent, setImportContent] = useState('');
   const [busy, setBusy] = useState(false);
@@ -120,6 +122,7 @@ export default function Artifact(): JSX.Element {
     setDomain('');
     setContent('');
     setSource(tool === 'npm' ? 'lock' : 'auto');
+    setRecordingCredentialId('');
     setTaskName(cfg.defaultTaskName);
     setRecordingId('');
     setImportName('导入的制品请求');
@@ -227,6 +230,7 @@ export default function Artifact(): JSX.Element {
     <>
       <PageHeader
         title={cfg.title}
+        icon={<ToolIcon name={tool} size={28} colored />}
         actions={
           <button className="btn btn--secondary btn--sm" onClick={() => void reload()}>
             刷新
@@ -243,6 +247,14 @@ export default function Artifact(): JSX.Element {
           </Field>
           <Field label={cfg.domainLabel} hint={cfg.domainHint}>
             <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder={cfg.domainPlaceholder} />
+          </Field>
+          <Field label="录制凭据" hint="用于访问需要认证的 Artifactory；仅注入录制目标同 host，不写入录制文件">
+            <select value={recordingCredentialId} onChange={(e) => setRecordingCredentialId(e.target.value)}>
+              <option value="">（无）</option>
+              {res.credentials.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
           </Field>
           {cfg.sourceOptions ? (
             <Field label={cfg.sourceLabel ?? '类型'}>

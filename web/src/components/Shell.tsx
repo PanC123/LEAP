@@ -11,6 +11,7 @@ import { ReactNode, useEffect, useState } from 'react';
 
 import { api } from '../api/client';
 import { useLiveMeta } from '../state/live';
+import { ToolIcon, ToolName } from './ToolIcon';
 
 /** NavItem 是一个导航项。 */
 export interface NavItem {
@@ -18,8 +19,10 @@ export interface NavItem {
   path: string;
   /** 显示名。 */
   label: string;
-  /** 图标（内联 SVG path）。 */
-  icon: string;
+  /** 通用图标（内联 SVG path）。 */
+  icon?: string;
+  /** 制品工具品牌图标。 */
+  tool?: ToolName;
   /** 导航分组。 */
   group: string;
   /** 别名路径（与 path 等价的深链接，用于高亮匹配）。 */
@@ -44,10 +47,10 @@ export const NAV_ITEMS: NavItem[] = [
   },
   { path: '/baseline', label: '基线测试', icon: 'M4 19h16M7 16V9m5 7V5m5 11v-4', group: '压测' },
   { path: '/probe', label: 'HTTP 拨测', icon: 'M10 14a4 4 0 005.6 0l3-3a4 4 0 00-5.6-5.6l-1.2 1.2M14 10a4 4 0 00-5.6 0l-3 3a4 4 0 005.6 5.6l1.2-1.2', group: '压测' },
-  { path: '/maven', label: 'Maven 压测', icon: 'M4 19h16M7 7h10v10H7zM7 11h10M10 7V4h4v3', group: '压测' },
-  { path: '/artifacts/npm', label: 'Npm 压测', icon: 'M4 6h16v12H4zM8 10v4M12 10v4M16 10v4', group: '压测' },
-  { path: '/artifacts/pip', label: 'Python 压测', icon: 'M12 4c-3 0-3 1-3 3v2h6v2H7c-2 0-3 1-3 3s1 3 3 3h2v-2c0-2 1-3 3-3h4c2 0 3-1 3-3V7c0-2-1-3-3-3zM9 7h.01M15 17h.01', group: '压测' },
-  { path: '/artifacts/docker', label: 'Docker 压测', icon: 'M4 11h16v5a5 5 0 01-5 5H9a5 5 0 01-5-5zM7 11V8h3v3M11 11V8h3v3M15 11V8h3v3M9 5h3v3', group: '压测' },
+  { path: '/maven', label: 'Maven 压测', tool: 'maven', group: '压测' },
+  { path: '/artifacts/npm', label: 'Npm 压测', tool: 'npm', group: '压测' },
+  { path: '/artifacts/pip', label: 'Python 压测', tool: 'pip', group: '压测' },
+  { path: '/artifacts/docker', label: 'Docker 压测', tool: 'docker', group: '压测' },
   { path: '/reports', label: '历史报告', icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', group: '分析' },
   { path: '/slaves', label: 'Slave 管理', icon: 'M4 5h16v5H4zM4 14h16v5H4zM7 7.5h.01M7 16.5h.01', group: '集群' },
   { path: '/resources', label: '凭据与目标', icon: 'M15 7a3 3 0 11-6 0 3 3 0 016 0zM4 21v-1a5 5 0 0110 0v1M17 11h5v9h-5z', group: '集群' },
@@ -80,6 +83,12 @@ export function taskRoute(kind: string, id: string): string {
       return '/baseline';
     case 'maven':
       return '/maven';
+    case 'npm':
+      return '/artifacts/npm';
+    case 'pip':
+      return '/artifacts/pip';
+    case 'docker':
+      return '/artifacts/docker';
     case 'generic_upload':
     case 'generic_download':
     case 'generic_mixed':
@@ -152,9 +161,13 @@ export function Shell(props: ShellProps): JSX.Element {
                       props.onNavigate(item.path);
                     }}
                   >
-                    <svg className="nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                      <path d={item.icon} />
-                    </svg>
+                    {item.tool ? (
+                      <ToolIcon name={item.tool} size={17} colored className="nav__icon nav__icon--brand" />
+                    ) : (
+                      <svg className="nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <path d={item.icon} />
+                      </svg>
+                    )}
                     {item.label}
                   </a>
                 );

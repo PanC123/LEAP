@@ -735,6 +735,7 @@ export const api = {
     domain: string;
     source?: string;
     content: string;
+    credential_id?: string;
   }) => request<{ id: string; status: string }>('POST', `/artifacts/${tool}/recordings`, body),
   importArtifactRecording: (tool: ArtifactTool, body: { name: string; domain: string; content: string }) =>
     request<{ id: string; status: string }>('POST', `/artifacts/${tool}/recordings/import`, body),

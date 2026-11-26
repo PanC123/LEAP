@@ -197,6 +197,9 @@ export const KIND_LABELS: Record<string, string> = {
   http_probe: 'HTTP 拨测',
   baseline: '基线测试',
   maven: 'Maven 压测',
+  npm: 'Npm 压测',
+  pip: 'Python 压测',
+  docker: 'Docker 压测',
 };
 
 /** taskKindLabel 返回任务类型的中文名（未知类型回落到原值）。 */

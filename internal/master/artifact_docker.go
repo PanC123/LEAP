@@ -2,6 +2,7 @@ package master
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/PanC123/LEAP/internal/protocol"
 )
 
 const dockerManifestAccept = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
@@ -20,6 +23,7 @@ type dockerSession struct {
 	base   string
 	client *http.Client
 	token  string
+	auth   map[string]string
 }
 
 type dockerManifest struct {
@@ -42,17 +46,17 @@ type dockerManifest struct {
 	} `json:"manifests"`
 }
 
-func newDockerSession(base string) *dockerSession {
+func newDockerSession(base string, auth map[string]string) *dockerSession {
 	base = strings.TrimSuffix(strings.TrimSpace(base), "/")
 	base = strings.TrimSuffix(base, "/v2")
-	return &dockerSession{base: base, client: &http.Client{Timeout: 20 * time.Minute}}
+	return &dockerSession{base: base, client: &http.Client{Timeout: 20 * time.Minute}, auth: auth}
 }
 
 func (d *dockerSession) authHeader() map[string]string {
-	if d.token == "" {
-		return nil
+	if d.token != "" {
+		return map[string]string{"Authorization": "Bearer " + d.token}
 	}
-	return map[string]string{"Authorization": "Bearer " + d.token}
+	return d.auth
 }
 
 // ensureToken 先做一次无记录的探测请求拿到 WWW-Authenticate，再换 token。
@@ -65,6 +69,9 @@ func (d *dockerSession) ensureToken(ctx context.Context, manifestURL, repo strin
 		return err
 	}
 	req.Header.Set("Accept", dockerManifestAccept)
+	for k, v := range d.auth {
+		req.Header.Set(k, v)
+	}
 	resp, err := d.client.Do(req)
 	if err != nil {
 		return err
@@ -116,6 +123,9 @@ func (d *dockerSession) requestToken(ctx context.Context, challenge, repo string
 	if err != nil {
 		return "", err
 	}
+	for k, v := range d.auth {
+		req.Header.Set(k, v)
+	}
 	resp, err := d.client.Do(req)
 	if err != nil {
 		return "", err
@@ -154,9 +164,24 @@ func parseAuthParams(s string) map[string]string {
 	return out
 }
 
+func dockerAuth(cred *protocol.CredentialSpec) map[string]string {
+	if cred == nil {
+		return nil
+	}
+	switch cred.Kind {
+	case "basic":
+		return map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte(cred.Username+":"+cred.Secret))}
+	case "token":
+		return map[string]string{"Authorization": "Bearer " + cred.Secret}
+	case "apikey":
+		return map[string]string{"X-JFrog-Art-Api": cred.Secret}
+	}
+	return nil
+}
+
 // recordDocker 用 Registry v2 API 录制 manifest、config 与全部 layer。
 // 不依赖 docker daemon，也不执行 docker pull。
-func (m *artifactManager) recordDocker(ctx context.Context, rec *artifactRecorder, images, defaultBase string) error {
+func (m *artifactManager) recordDocker(ctx context.Context, rec *artifactRecorder, images, defaultBase string, cred *protocol.CredentialSpec) error {
 	var refs []string
 	for _, raw := range strings.Split(images, "\n") {
 		raw = strings.TrimSpace(raw)
@@ -173,7 +198,7 @@ func (m *artifactManager) recordDocker(ctx context.Context, rec *artifactRecorde
 		if err != nil {
 			return err
 		}
-		sess := newDockerSession(base)
+		sess := newDockerSession(base, dockerAuth(cred))
 		manifestURL := sess.base + "/v2/" + repo + "/manifests/" + tag
 		if err := sess.ensureToken(ctx, manifestURL, repo); err != nil {
 			return fmt.Errorf("%s: %w", ref, err)

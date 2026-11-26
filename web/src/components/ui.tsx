@@ -52,6 +52,8 @@ export function Panel(props: PanelProps): JSX.Element {
 export interface PageHeaderProps {
   /** 页面标题。 */
   title: string;
+  /** 标题左侧图标。 */
+  icon?: ReactNode;
   /** 标题下方的说明文字。 */
   description?: ReactNode;
   /** 右侧操作区。 */
@@ -63,7 +65,10 @@ export function PageHeader(props: PageHeaderProps): JSX.Element {
   return (
     <header className="page-header">
       <div className="page-header__text">
-        <h1 className="page-header__title">{props.title}</h1>
+        <h1 className="page-header__title">
+          {props.icon ? <span className="page-header__icon">{props.icon}</span> : null}
+          {props.title}
+        </h1>
         {props.description ? <p className="page-header__desc">{props.description}</p> : null}
       </div>
       {props.actions ? <div className="page-header__actions">{props.actions}</div> : null}

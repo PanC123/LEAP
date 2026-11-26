@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, MavenRecording } from '../api/client';
 import { Field, Notice, NumberInput, PageHeader, Panel, StatusBadge } from '../components/ui';
 import { RunningTaskPanel } from '../components/RunningTaskPanel';
+import { ToolIcon } from '../components/ToolIcon';
 import { useFormResources } from '../lib/useFormResources';
 import { useRunningTask } from '../lib/useRunningTask';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
@@ -170,6 +171,7 @@ export default function Maven(): JSX.Element {
     <>
       <PageHeader
         title="Maven 压测"
+        icon={<ToolIcon name="maven" size={28} colored />}
         actions={
           <button className="btn btn--secondary btn--sm" onClick={() => void reload()}>
             刷新

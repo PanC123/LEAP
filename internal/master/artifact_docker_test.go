@@ -32,12 +32,12 @@ func TestRecordDockerManifest(t *testing.T) {
 	defer srv.Close()
 
 	path := filepath.Join(t.TempDir(), "docker.jsonl")
-	rec, err := newArtifactRecorder(path)
+	rec, err := newArtifactRecorder(path, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rec.Close()
-	sess := newDockerSession(srv.URL)
+	sess := newDockerSession(srv.URL, nil)
 	if err := recordDockerManifest(context.Background(), rec, sess, srv.URL+"/v2/team/app/manifests/latest", "team/app", true); err != nil {
 		t.Fatal(err)
 	}

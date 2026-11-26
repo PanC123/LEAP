@@ -368,6 +368,17 @@ code,
   gap: var(--space-4);
 }
 
+.page-header__icon {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -3px;
+  margin-right: var(--space-3);
+}
+
+.nav__icon--brand {
+  opacity: 0.95;
+}
+
 .page-header__text {
   min-width: 0;
 }
