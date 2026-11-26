@@ -222,7 +222,7 @@ func (m *mavenManager) runRecording(ctx context.Context, rec storage.MavenRecord
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	mvn := m.setting("mvn_path", "mvn")
-	args := []string{"-B", "-ntp", "-s", settingsPath,
+	args := []string{"-B", "-s", settingsPath,
 		"-Dmaven.repo.local=" + filepath.Join(temp, "repo"),
 		"-f", pomPath, "dependency:go-offline", "-DskipTests"}
 	cmd := exec.CommandContext(runCtx, mvn, args...)
