@@ -77,6 +77,7 @@ type Master struct {
 	logger      *slog.Logger
 	requestLogs *requestLogWriter
 	maven       *mavenManager
+	artifacts   *artifactManager
 }
 
 // New 创建 master（打开数据库、装配依赖）。
@@ -105,6 +106,11 @@ func New(cfg Config) (*Master, error) {
 		return nil, err
 	}
 	mavenMgr, err := newMavenManager(store, cfg.DataDir)
+	if err != nil {
+		store.Close()
+		return nil, err
+	}
+	artifactMgr, err := newArtifactManager(store, cfg.DataDir)
 	if err != nil {
 		store.Close()
 		return nil, err
@@ -145,6 +151,7 @@ func New(cfg Config) (*Master, error) {
 		logger:      slog.Default(),
 		requestLogs: requestLogs,
 		maven:       mavenMgr,
+		artifacts:   artifactMgr,
 	}
 	m.tasks = NewTaskManager(context.Background(), store, sched, agg, registry, events, keyring)
 	if err := m.tasks.LoadTask(); err != nil {

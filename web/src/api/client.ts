@@ -314,6 +314,7 @@ export interface GenericTaskRequest {
   file_size: number;
   file_count: number;
   upload_percent: number;
+  upload_mode?: 'dedup' | 'unique';
   target_concurrency: number;
   ramp_seconds: number;
 }
@@ -542,6 +543,23 @@ export interface MavenRecording {
   updated_at: string;
 }
 
+/** ArtifactTool 是通用制品录制的工具类型。 */
+export type ArtifactTool = 'npm' | 'pip' | 'docker';
+
+/** ArtifactRecording 是一次 Npm/Python/Docker 依赖录制的元数据。 */
+export interface ArtifactRecording {
+  id: string;
+  tool: ArtifactTool;
+  name: string;
+  domain: string;
+  source: string;
+  status: 'recording' | 'ready' | 'failed';
+  request_count: number;
+  error: string;
+  created_at: string;
+  updated_at: string;
+}
+
 /** MavenSettingsInfo 是上传的 settings.xml 元数据。 */
 export interface MavenSettingsInfo {
   configured: boolean;
@@ -709,6 +727,26 @@ export const api = {
     ramp_seconds: number;
     credential_id?: string;
   }) => request<{ id: string; status: string }>('POST', '/maven/tasks', body),
+
+  artifactRecordings: async (tool: ArtifactTool) =>
+    listOf(await request<ArtifactRecording[] | null>('GET', `/artifacts/${tool}/recordings`)),
+  createArtifactRecording: (tool: ArtifactTool, body: {
+    name: string;
+    domain: string;
+    source?: string;
+    content: string;
+  }) => request<{ id: string; status: string }>('POST', `/artifacts/${tool}/recordings`, body),
+  importArtifactRecording: (tool: ArtifactTool, body: { name: string; domain: string; content: string }) =>
+    request<{ id: string; status: string }>('POST', `/artifacts/${tool}/recordings/import`, body),
+  deleteArtifactRecording: (tool: ArtifactTool, id: string) =>
+    request<void>('DELETE', `/artifacts/${tool}/recordings/${id}`),
+  startArtifactTask: (tool: ArtifactTool, body: {
+    name: string;
+    recording_id: string;
+    target_concurrency: number;
+    ramp_seconds: number;
+    credential_id?: string;
+  }) => request<{ id: string; status: string }>('POST', `/artifacts/${tool}/tasks`, body),
   changePassword: (oldPassword: string, newPassword: string) =>
     request<void>('POST', '/settings/password', {
       old_password: oldPassword,

@@ -21,7 +21,7 @@ type MavenPlan struct {
 // buildMaven 构造 Maven 回放计划。
 func buildMaven(spec Spec) (Plan, error) {
 	if len(spec.MavenRequests) == 0 {
-		return Plan{}, fmt.Errorf("%w: Maven 请求列表不能为空", ErrInvalidSpec)
+		return Plan{}, fmt.Errorf("%w: 制品请求列表不能为空", ErrInvalidSpec)
 	}
 	reqs := make([]MavenRequest, 0, len(spec.MavenRequests))
 	for i, r := range spec.MavenRequests {
@@ -44,5 +44,9 @@ func buildMaven(spec Spec) (Plan, error) {
 		}
 		reqs = append(reqs, MavenRequest{Method: method, URL: r.URL, Headers: headers})
 	}
-	return Plan{Kind: KindMaven, Maven: &MavenPlan{Requests: reqs}}, nil
+	kind := spec.Kind
+	if kind == "" {
+		kind = KindMaven
+	}
+	return Plan{Kind: kind, Maven: &MavenPlan{Requests: reqs}}, nil
 }

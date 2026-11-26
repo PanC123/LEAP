@@ -793,7 +793,7 @@ func (e *Executor) execRequest(ctx context.Context, s *Slot) {
 
 		if err == nil && status < 400 {
 			e.counters.RecordCompleted(s.Plan.Direction, nbytes)
-			if s.Plan.Direction == scenario.DirectionUpload && s.Plan.FileIndex >= 0 && e.pool != nil {
+			if s.Plan.Direction == scenario.DirectionUpload && s.Plan.FileIndex >= 0 && e.pool != nil && !e.plan.UniqueUpload {
 				if err := e.pool.MarkUploaded(s.Plan.FileIndex); err != nil {
 					slog.Warn("写上传标记失败", "file_index", s.Plan.FileIndex, "err", err)
 				}
@@ -840,7 +840,10 @@ func (e *Executor) do(ctx context.Context, s *Slot) (status int, nbytes int64, r
 	ctx = httptrace.WithClientTrace(ctx, trace)
 
 	var body io.Reader
-	if req.UploadSize > 0 && s.Plan.FileIndex >= 0 && e.pool != nil {
+	if req.UploadSize > 0 && e.plan.UniqueUpload && s.Plan.Direction == scenario.DirectionUpload {
+		seed := uniqueSeed(e.taskID, e.slaveID, fmt.Sprintf("%d", s.Plan.Index), time.Now().Format(time.RFC3339Nano))
+		body = newUniqueUploadBody(req.UploadSize, seed)
+	} else if req.UploadSize > 0 && s.Plan.FileIndex >= 0 && e.pool != nil {
 		f, openErr := os.Open(e.pool.Path(s.Plan.FileIndex))
 		if openErr != nil {
 			return 0, 0, reqURL, host, "", fmt.Errorf("打开上传文件失败: %w", openErr)
@@ -860,7 +863,7 @@ func (e *Executor) do(ctx context.Context, s *Slot) (status int, nbytes int64, r
 		httpReq.Header.Set(k, v)
 	}
 	switch {
-	case req.UploadSize > 0 && s.Plan.FileIndex >= 0 && e.pool != nil:
+	case req.UploadSize > 0 && s.Plan.FileIndex >= 0 && (e.pool != nil || e.plan.UniqueUpload):
 		httpReq.ContentLength = req.UploadSize
 	case req.Body != "":
 		httpReq.ContentLength = int64(len(req.Body))
@@ -911,6 +914,9 @@ func errorString(err error) string {
 
 // generateFiles 维持文件就绪数不少于「期望并发 + 富余量」。
 func (e *Executor) generateFiles() {
+	if e.plan.UniqueUpload {
+		return
+	}
 	e.mu.Lock()
 	pool := e.pool
 	watermark := e.watermark
@@ -944,6 +950,9 @@ func (e *Executor) generateFiles() {
 
 // ensureFiles 同步补足文件到 want 个（受磁盘上限约束）。
 func (e *Executor) ensureFiles(want int) {
+	if e.plan.UniqueUpload {
+		return
+	}
 	e.mu.Lock()
 	pool := e.pool
 	watermark := e.watermark

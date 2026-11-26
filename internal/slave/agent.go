@@ -630,6 +630,7 @@ func (a *Agent) startTask(ctx context.Context, cmd *protocol.Command) error {
 		FileSize:           cmd.Scenario.FileSize,
 		FileCount:          cmd.Scenario.FileCount,
 		UploadPercent:      cmd.Scenario.UploadPercent,
+		UniqueUpload:       cmd.Scenario.UniqueUpload,
 		ProbeMethod:        cmd.Scenario.ProbeMethod,
 		ProbeHeaders:       cmd.Scenario.ProbeHeaders,
 		ProbeBody:          cmd.Scenario.ProbeBody,
@@ -656,7 +657,7 @@ func (a *Agent) startTask(ctx context.Context, cmd *protocol.Command) error {
 		fileCount = 1
 	}
 	var pool *filepool.Pool
-	if fileCount > 0 && spec.FileSize > 0 && spec.Kind != scenario.KindHTTPProbe {
+	if fileCount > 0 && spec.FileSize > 0 && spec.Kind != scenario.KindHTTPProbe && !spec.UniqueUpload {
 		pool, err = filepool.Open(a.benchRoot(), cmd.TaskID, a.SlaveID(), spec.FileSize, fileCount)
 		if err != nil {
 			return fmt.Errorf("打开文件池失败: %w", err)

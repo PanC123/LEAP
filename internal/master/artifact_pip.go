@@ -1,0 +1,89 @@
+package master
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+)
+
+type pipReport struct {
+	Install []struct {
+		DownloadInfo struct {
+			URL string `json:"url"`
+		} `json:"download_info"`
+	} `json:"install"`
+}
+
+// recordPip 用 pip 的 dry-run report 解析全部下载 URL，再逐个请求。
+// 这样不依赖 Artifactory 私有格式，兼容 pypi 和虚拟仓库。
+func (m *artifactManager) recordPip(ctx context.Context, rec *artifactRecorder, requirements, indexURL string) error {
+	if strings.TrimSpace(requirements) == "" {
+		return errors.New("requirements.txt 内容为空")
+	}
+	if indexURL == "" {
+		indexURL = "https://pypi.org/simple"
+	}
+	dir, err := os.MkdirTemp("", "leap-pip-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	reqPath := filepath.Join(dir, "requirements.txt")
+	reportPath := filepath.Join(dir, "report.json")
+	if err := os.WriteFile(reqPath, []byte(requirements), 0o600); err != nil {
+		return err
+	}
+	runCtx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	defer cancel()
+	python := m.setting("python_path", "python3")
+	args := []string{"-m", "pip", "install", "--dry-run", "--ignore-installed", "--no-input",
+		"--disable-pip-version-check", "--no-cache-dir", "--prefer-binary",
+		"--report", reportPath, "-r", reqPath, "--index-url", indexURL}
+	cmd := exec.CommandContext(runCtx, python, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "PIP_DISABLE_PIP_VERSION_CHECK=1")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("pip 解析依赖失败: %w: %s", err, tailString(string(out), 1500))
+	}
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		return fmt.Errorf("pip 没有生成报告: %w", err)
+	}
+	var report pipReport
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return fmt.Errorf("解析 pip 报告失败: %w", err)
+	}
+	unique := map[string]struct{}{}
+	for _, item := range report.Install {
+		u := strings.TrimSpace(item.DownloadInfo.URL)
+		if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
+			unique[u] = struct{}{}
+		}
+	}
+	if len(unique) == 0 {
+		return errors.New("pip 报告中没有可下载的 http(s) 包地址")
+	}
+	urls := make([]string, 0, len(unique))
+	for u := range unique {
+		urls = append(urls, u)
+	}
+	sort.Strings(urls)
+	headers := map[string]string{"Accept": "application/octet-stream"}
+	for _, u := range urls {
+		if _, _, _, err := rec.Fetch(ctx, http.MethodGet, u, headers, false); err != nil {
+			return fmt.Errorf("下载 Python 包失败: %w", err)
+		}
+	}
+	return nil
+}

@@ -26,7 +26,8 @@ func buildGenericUpload(spec Spec) (Plan, error) {
 		return Plan{}, err
 	}
 	return Plan{
-		Kind: spec.Kind,
+		Kind:         spec.Kind,
+		UniqueUpload: spec.UniqueUpload,
 		Phases: []PhasePlan{{
 			Name:        "upload",
 			Kind:        PhaseContinuous,
@@ -42,7 +43,8 @@ func buildGenericDownload(spec Spec) (Plan, error) {
 		return Plan{}, err
 	}
 	return Plan{
-		Kind: spec.Kind,
+		Kind:         spec.Kind,
+		UniqueUpload: spec.UniqueUpload,
 		Phases: []PhasePlan{
 			{
 				Name:        "seed",
@@ -84,7 +86,8 @@ func buildGenericMixed(spec Spec) (Plan, error) {
 	}
 
 	return Plan{
-		Kind: spec.Kind,
+		Kind:         spec.Kind,
+		UniqueUpload: spec.UniqueUpload,
 		Phases: []PhasePlan{
 			{
 				Name:        "seed",

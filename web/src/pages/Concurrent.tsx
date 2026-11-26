@@ -53,6 +53,7 @@ export default function Concurrent(): JSX.Element {
   const [credentialId, setCredentialId] = useState('');
   const [fileSize, setFileSize] = useState(10);
   const [uploadPercent, setUploadPercent] = useState(30);
+  const [uploadMode, setUploadMode] = useState<'dedup' | 'unique'>('dedup');
   const [concurrency, setConcurrency] = useState(100);
   const [rampSeconds, setRampSeconds] = useState(defaults.rampSeconds);
 
@@ -118,6 +119,7 @@ export default function Concurrent(): JSX.Element {
         // 文件数与槽位一一对应：直接用目标并发，不再让用户单独配置。
         file_count: concurrency,
         upload_percent: kind === 'generic_mixed' ? uploadPercent : 0,
+        upload_mode: kind === 'generic_upload' ? uploadMode : undefined,
         target_concurrency: concurrency,
         ramp_seconds: rampSeconds,
       });
@@ -202,6 +204,15 @@ export default function Concurrent(): JSX.Element {
             </Field>
           ) : null}
 
+          {kind === 'generic_upload' ? (
+            <Field label="上传内容" hint="复用内容更快，但第 2 次起可能命中 Artifactory 去重；每次唯一会流式生成新内容">
+              <select value={uploadMode} onChange={(e) => setUploadMode(e.target.value as 'dedup' | 'unique')}>
+                <option value="dedup">复用内容（默认，测网络/并发）</option>
+                <option value="unique">每次唯一（真实写入，客户端生成）</option>
+              </select>
+            </Field>
+          ) : null}
+
           <div className="form-grid">
             <Field label="目标并发">
               <NumberInput value={concurrency} min={1} onChange={setConcurrency} />
@@ -229,8 +240,9 @@ export default function Concurrent(): JSX.Element {
           {error ? <Notice tone="danger">{error}</Notice> : null}
 
           <Notice tone="warn">
-            内容库按 slave 隔离并跨测试复用，第 2 次起的上传会命中 Artifactory 内容去重（不产生真实写盘）。
-            如需测出写盘能力，请先清理 Artifactory 侧文件。
+            {uploadMode === 'unique' && kind === 'generic_upload'
+              ? '每次上传都会流式生成唯一内容（前 32 字节唯一），避免 Artifactory 去重；客户端造数据会占用部分 CPU，请同时观察 slave 负载。'
+              : '内容库按 slave 隔离并跨测试复用，第 2 次起的上传会命中 Artifactory 内容去重（不产生真实写盘）。如需测真实写入，请切换为“每次唯一”。'}
           </Notice>
         </Panel>
 

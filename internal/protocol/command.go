@@ -54,7 +54,8 @@ type ScenarioSpec struct {
 	Credential         *CredentialSpec   `json:"credential,omitempty"`
 	FileSize           int64             `json:"file_size"`
 	FileCount          int               `json:"file_count"`
-	UploadPercent      int               `json:"upload_percent"` // 混合场景的上传并发占比
+	UploadPercent      int               `json:"upload_percent"`          // 混合场景的上传并发占比
+	UniqueUpload       bool              `json:"unique_upload,omitempty"` // 流式生成每次唯一内容，避免 Artifactory 去重
 	ProbeMethod        string            `json:"probe_method,omitempty"`
 	ProbeHeaders       map[string]string `json:"probe_headers,omitempty"`
 	ProbeBody          string            `json:"probe_body,omitempty"`

@@ -30,7 +30,8 @@ LEAP 是一个自研的分布式 Artifactory 压测与观测工具，用来替�
 
 - **分布式调度**：1 个 master + N 个 slave；slave 主动外连，天然穿透 NAT / 防火墙。
 - **平滑过渡**：运行中调整目标并发，各 slave 从自身当前实际并发出发，在过渡时长内线性爬升。
-- **三种压测形态**：纯上传 / 纯下载 / 混合；1 并发 : 1 唯一文件，真实写盘。
+- **三种压测形态**：纯上传 / 纯下载 / 混合；上传支持「复用内容」和「每次唯一」两种模式。
+- **制品压测**：Maven、Npm、Python、Docker；导入 POM / package.json / package-lock.json / requirements.txt / 镜像列表，录制真实下载请求后回放。
 - **基线测试**：并发固定为 1，逐目标串行，横向对比 LB 与各单点；
   目标可以直接从「已保存目标」中选择，自动带出地址、仓库与凭据。
 - **HTTP 拨测**：任意 URL / 方法 / 请求头 / 请求体 + 并发，实时看响应时间、状态码、成功率。
@@ -137,12 +138,30 @@ make test-race   # go test -race ./...
 
 1. 在「凭据与目标」创建 Artifactory 凭据（Basic / API Key / Token，密文存储）。
 2. 创建目标（如 `http://artifactory.example.com/artifactory` + `bench-local` 仓库）。
-3. 选择「并发压测 / 基线测试 / HTTP 拨测」，填写参数并启动。
+3. 选择「并发压测 / 基线测试 / HTTP 拨测」，或进入「Maven 压测 / Npm 压测 / Python 压测 / Docker 压测」录制依赖并启动。
 4. 在总览页观察并发、带宽、延迟与 monitor 资源曲线；在「历史报告」查看汇总。
 5. 运行中可动态调整目标并发；同一时刻只允许一个任务。
 
 > 压测会向 Artifactory 写入数据。请使用专门的 `bench-local` 之类的仓库，并自行清理。
-> 文件内容按 slave 复用，第二次起可能命中 Artifactory 内容寻址去重，UI 会给出提示。
+
+### 制品压测
+
+| 类型 | 录制方式 | master 依赖 |
+| --- | --- | --- |
+| Maven | POM / GAVC；`mvn dependency:go-offline` | `mvn` + JDK |
+| Npm | `package-lock.json`，或 `package.json` 自动生成 lock | `npm` |
+| Python | `requirements.txt`；`pip --dry-run --report` | `python3` + `pip`（建议 pip ≥ 22.2） |
+| Docker | 每行一个镜像；Registry v2 API 录制 manifest/config/layers | 无需 docker daemon |
+
+录制结果保存为 JSONL，可下载、导入或直接回放；回放只发 GET/HEAD，失败记录后继续，不重试。
+Python 录制需要 pip 22.2+（`--dry-run` / `--report`）；旧版 pip 会返回 usage 错误，可在「工具配置」填写带新版 pip 的 python 路径。
+回放时可在页面选择 Artifactory 凭据，录制文件本身不保存 `Authorization`。
+
+### 上传模式
+
+- **复用内容**（默认）：文件池按 slave 复用，速度快；同一文件第二次上传可能被 Artifactory 内容寻址去重，不产生真实写盘。
+- **每次唯一**：客户端流式生成每次唯一的内容（前 32 字节随任务/槽位/时间变化），避免去重；不落盘、不断生成，适合测真实写入。
+  客户端造数据会占用一部分 CPU，请结合 slave 的 CPU/磁盘曲线解读结果。
 
 ### 项目结构
 

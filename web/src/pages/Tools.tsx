@@ -17,6 +17,8 @@ export default function Tools(): JSX.Element {
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [mvnPath, setMvnPath] = useState('');
   const [javaHome, setJavaHome] = useState('');
+  const [npmPath, setNpmPath] = useState('');
+  const [pythonPath, setPythonPath] = useState('');
   const [mavenInfo, setMavenInfo] = useState<MavenSettingsInfo>({ configured: false });
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState('');
@@ -30,6 +32,8 @@ export default function Tools(): JSX.Element {
         setSettings(s);
         setMvnPath(s.mvn_path ?? '');
         setJavaHome(s.java_home ?? '');
+        setNpmPath(s.npm_path ?? '');
+        setPythonPath(s.python_path ?? '');
         setMavenInfo(m);
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : '读取工具配置失败'))
@@ -45,8 +49,10 @@ export default function Tools(): JSX.Element {
         ...settings,
         mvn_path: mvnPath.trim(),
         java_home: javaHome.trim(),
+        npm_path: npmPath.trim(),
+        python_path: pythonPath.trim(),
       });
-      setMessage('Maven 录制环境已保存');
+      setMessage('工具配置已保存');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '保存工具配置失败');
     } finally {
@@ -132,6 +138,32 @@ export default function Tools(): JSX.Element {
           </Field>
 
           <p className="field__hint">保存后，新建 Maven 录制任务会读取最新的 mvn / JAVA_HOME。</p>
+        </Panel>
+
+        <Panel title="Npm 录制环境" subtitle="master 解析 package.json / package-lock.json 时使用">
+          <Field label="npm 路径" hint="绝对路径或 PATH 中的命令，如 /usr/bin/npm">
+            <input
+              value={npmPath}
+              placeholder="npm"
+              onChange={(e) => setNpmPath(e.target.value)}
+            />
+          </Field>
+          <p className="field__hint">录制 package-lock.json 时不需要执行 npm；录制 package.json 时会调用 npm 生成 lock。</p>
+        </Panel>
+
+        <Panel title="Python 录制环境" subtitle="master 执行 pip --dry-run --report 时使用">
+          <Field label="python 路径" hint="需要已安装 pip；可填虚拟环境内的 python">
+            <input
+              value={pythonPath}
+              placeholder="python3"
+              onChange={(e) => setPythonPath(e.target.value)}
+            />
+          </Field>
+          <p className="field__hint">录制会先解析 requirements.txt 的下载地址，再逐个请求，不安装到 master。</p>
+        </Panel>
+
+        <Panel title="Docker 录制环境" subtitle="直接用 Registry v2 API，不依赖 docker daemon">
+          <p className="field__hint">录制 manifest、config 和全部 layer；私有仓库支持 Bearer token，不支持需要 docker login 的交互式认证。</p>
         </Panel>
       </div>
     </>

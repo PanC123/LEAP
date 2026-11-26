@@ -23,6 +23,9 @@ const (
 	KindHTTPProbe       Kind = "http_probe"
 	KindBaseline        Kind = "baseline"
 	KindMaven           Kind = "maven"
+	KindNpm             Kind = "npm"
+	KindPip             Kind = "pip"
+	KindDocker          Kind = "docker"
 )
 
 // Direction 是请求方向。
@@ -71,6 +74,7 @@ type Spec struct {
 	FileSize      int64
 	FileCount     int
 	UploadPercent int
+	UniqueUpload  bool
 	ProbeMethod   string
 	ProbeHeaders  map[string]string
 	// ProbeBody 是拨测请求的请求体内容。
@@ -91,10 +95,11 @@ type Credential struct {
 
 // Plan 是一次任务在单个 slave 上的执行计划。
 type Plan struct {
-	Kind     Kind
-	Phases   []PhasePlan
-	Baseline *BaselinePlan
-	Maven    *MavenPlan
+	Kind         Kind
+	UniqueUpload bool
+	Phases       []PhasePlan
+	Baseline     *BaselinePlan
+	Maven        *MavenPlan
 }
 
 // PhasePlan 是一个执行阶段。
@@ -158,7 +163,7 @@ func Build(spec Spec) (Plan, error) {
 		return buildProbe(spec)
 	case KindBaseline:
 		return buildBaseline(spec)
-	case KindMaven:
+	case KindMaven, KindNpm, KindPip, KindDocker:
 		return buildMaven(spec)
 	default:
 		return Plan{}, fmt.Errorf("%w: %q", ErrUnknownKind, spec.Kind)

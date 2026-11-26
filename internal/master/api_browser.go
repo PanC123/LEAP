@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -90,6 +91,7 @@ type (
 		UploadPercent     int    `json:"upload_percent"`
 		TargetConcurrency int    `json:"target_concurrency"`
 		RampSeconds       int    `json:"ramp_seconds"`
+		UploadMode        string `json:"upload_mode"`
 	}
 	// probeTaskRequest 是创建 HTTP 拨测任务的请求。
 	probeTaskRequest struct {
@@ -127,6 +129,20 @@ type (
 		Name    string `json:"name"`
 		Domain  string `json:"domain"`
 		Content string `json:"content"`
+	}
+	// artifactImportRequest 是导入通用制品请求文件的请求。
+	artifactImportRequest struct {
+		Name    string `json:"name"`
+		Domain  string `json:"domain"`
+		Content string `json:"content"`
+	}
+	// artifactTaskRequest 是创建 Npm/Python/Docker 压测任务的请求。
+	artifactTaskRequest struct {
+		Name              string `json:"name"`
+		RecordingID       string `json:"recording_id"`
+		TargetConcurrency int    `json:"target_concurrency"`
+		RampSeconds       int    `json:"ramp_seconds"`
+		CredentialID      string `json:"credential_id"`
 	}
 	// mavenTaskRequest 是创建 Maven 压测任务的请求。
 	mavenTaskRequest struct {
@@ -230,6 +246,15 @@ func (m *Master) registerBrowserRoutes(mux *http.ServeMux) {
 	mux.Handle("GET "+protocol.APIPrefix+"/maven/recordings/{id}/export", guard(m.handleExportMavenRecording))
 	mux.Handle("DELETE "+protocol.APIPrefix+"/maven/recordings/{id}", guard(m.handleDeleteMavenRecording))
 	mux.Handle("POST "+protocol.APIPrefix+"/maven/tasks", guard(m.handleCreateMavenTask))
+
+	artifactPrefix := protocol.APIPrefix + "/artifacts/{tool}"
+	mux.Handle("GET "+artifactPrefix+"/recordings", guard(m.handleListArtifactRecordings))
+	mux.Handle("POST "+artifactPrefix+"/recordings", guard(m.handleCreateArtifactRecording))
+	mux.Handle("POST "+artifactPrefix+"/recordings/import", guard(m.handleImportArtifactRecording))
+	mux.Handle("GET "+artifactPrefix+"/recordings/{id}", guard(m.handleGetArtifactRecording))
+	mux.Handle("GET "+artifactPrefix+"/recordings/{id}/export", guard(m.handleExportArtifactRecording))
+	mux.Handle("DELETE "+artifactPrefix+"/recordings/{id}", guard(m.handleDeleteArtifactRecording))
+	mux.Handle("POST "+artifactPrefix+"/tasks", guard(m.handleCreateArtifactTask))
 
 	mux.Handle("GET "+protocol.APIPrefix+"/settings", guard(m.handleGetSettings))
 	mux.Handle("PUT "+protocol.APIPrefix+"/settings", guard(m.handlePutSettings))
@@ -616,6 +641,7 @@ func (m *Master) handleCreateGenericTask(w http.ResponseWriter, r *http.Request)
 	if req.FileCount <= 0 {
 		req.FileCount = req.TargetConcurrency
 	}
+	uniqueUpload := req.UploadMode == "unique" && kind == string(scenarioKindUpload)
 	// 目标地址与仓库路径的解析顺序：
 	//   1. 选了目标 → 用目标的地址（补回 /artifactory 上下文根）与仓库路径；
 	//   2. 没选目标 → 用表单里手填的地址（原样使用，不擅自加上下文根）。
@@ -650,7 +676,9 @@ func (m *Master) handleCreateGenericTask(w http.ResponseWriter, r *http.Request)
 			FileSize:      req.FileSize,
 			FileCount:     req.FileCount,
 			UploadPercent: req.UploadPercent,
+			UniqueUpload:  uniqueUpload,
 		},
+		UniqueUpload: uniqueUpload,
 	}
 	m.createAndStartTask(w, spec)
 }
@@ -1424,3 +1452,158 @@ const (
 	scenarioKindProbe    = "http_probe"
 	scenarioKindBaseline = "baseline"
 )
+
+// handleListArtifactRecordings 返回指定工具的录制列表。
+func (m *Master) handleListArtifactRecordings(w http.ResponseWriter, r *http.Request) {
+	tool := r.PathValue("tool")
+	if !validArtifactTool(tool) {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "不支持的制品类型")
+		return
+	}
+	rows, err := m.artifacts.ListRecordings(tool)
+	if err != nil {
+		writeError(w, protocol.StatusInternal, protocol.ErrInternal, err.Error())
+		return
+	}
+	if rows == nil {
+		rows = []storage.ArtifactRecording{}
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+// handleCreateArtifactRecording 启动一次 Npm/Python/Docker 依赖录制。
+func (m *Master) handleCreateArtifactRecording(w http.ResponseWriter, r *http.Request) {
+	tool := r.PathValue("tool")
+	if !validArtifactTool(tool) {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "不支持的制品类型")
+		return
+	}
+	var req artifactStartRequest
+	if err := protocol.ReadJSON(r.Body, &req); err != nil {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "请求体解析失败")
+		return
+	}
+	id, err := m.artifacts.Start(r.Context(), artifactStartRequest{
+		Tool: tool, Name: req.Name, Domain: req.Domain, Source: req.Source, Content: req.Content,
+	})
+	if err != nil {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "recording"})
+}
+
+// handleImportArtifactRecording 导入 JSONL 请求文件。
+func (m *Master) handleImportArtifactRecording(w http.ResponseWriter, r *http.Request) {
+	tool := r.PathValue("tool")
+	var req artifactImportRequest
+	if err := protocol.ReadJSON(r.Body, &req); err != nil {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "请求体解析失败")
+		return
+	}
+	id, err := m.artifacts.ImportRecording(tool, req.Name, req.Domain, req.Content)
+	if err != nil {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "ready"})
+}
+
+// handleGetArtifactRecording 返回单条录制元数据。
+func (m *Master) handleGetArtifactRecording(w http.ResponseWriter, r *http.Request) {
+	rec, err := m.artifacts.GetRecording(r.PathValue("tool"), r.PathValue("id"))
+	if err != nil {
+		writeError(w, protocol.StatusNotFound, protocol.ErrNotFound, "录制不存在")
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
+}
+
+// handleExportArtifactRecording 下载 JSONL 请求文件。
+func (m *Master) handleExportArtifactRecording(w http.ResponseWriter, r *http.Request) {
+	rec, err := m.artifacts.GetRecording(r.PathValue("tool"), r.PathValue("id"))
+	if err != nil {
+		writeError(w, protocol.StatusNotFound, protocol.ErrNotFound, "录制不存在")
+		return
+	}
+	f, err := os.Open(rec.FilePath)
+	if err != nil {
+		writeError(w, protocol.StatusNotFound, protocol.ErrNotFound, "录制文件不存在")
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=leap-%s-%s.jsonl", rec.Tool, rec.ID))
+	_, _ = io.Copy(w, f)
+}
+
+// handleDeleteArtifactRecording 删除录制。
+func (m *Master) handleDeleteArtifactRecording(w http.ResponseWriter, r *http.Request) {
+	if err := m.artifacts.DeleteRecording(r.PathValue("tool"), r.PathValue("id")); err != nil {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleCreateArtifactTask 用录制回放启动 Npm/Python/Docker 压测。
+func (m *Master) handleCreateArtifactTask(w http.ResponseWriter, r *http.Request) {
+	tool := r.PathValue("tool")
+	if !validArtifactTool(tool) {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "不支持的制品类型")
+		return
+	}
+	var req artifactTaskRequest
+	if err := protocol.ReadJSON(r.Body, &req); err != nil {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "请求体解析失败")
+		return
+	}
+	if req.TargetConcurrency <= 0 {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "目标并发必须大于 0")
+		return
+	}
+	rec, err := m.artifacts.GetRecording(tool, req.RecordingID)
+	if err != nil {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "录制不存在")
+		return
+	}
+	if rec.Status != "ready" {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "录制尚未完成")
+		return
+	}
+	lines, err := m.artifacts.ReadRequests(tool, req.RecordingID)
+	if err != nil || len(lines) == 0 {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "录制中没有可回放请求")
+		return
+	}
+	requests := make([]protocol.MavenRequest, 0, len(lines))
+	for _, line := range lines {
+		method, u, headers, err := ParseArtifactRequest(line)
+		if err != nil {
+			continue
+		}
+		requests = append(requests, protocol.MavenRequest{Method: method, URL: u, Headers: headers})
+	}
+	if len(requests) == 0 {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "录制中没有有效的 GET/HEAD 请求")
+		return
+	}
+	if req.RampSeconds < 0 {
+		req.RampSeconds = 0
+	}
+	if req.Name == "" {
+		req.Name = rec.Name
+	}
+	spec := TaskSpec{
+		Name:              req.Name,
+		Kind:              tool,
+		CredentialID:      req.CredentialID,
+		TargetConcurrency: req.TargetConcurrency,
+		RampSeconds:       req.RampSeconds,
+		Scenario: protocol.ScenarioSpec{
+			Kind:          tool,
+			MavenRequests: requests,
+		},
+	}
+	m.createAndStartTask(w, spec)
+}

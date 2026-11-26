@@ -209,3 +209,18 @@ CREATE INDEX IF NOT EXISTS idx_sample_task_ts ON sample(task_id, ts);
 CREATE INDEX IF NOT EXISTS idx_sample_ts       ON sample(ts);
 -- 注：唯一索引 idx_sample_uniq（(task_id, slave_id, ts)）由 db.go 的迁移步骤创建——
 -- 必须先清理老库的历史重复行再建索引，否则老库建索引会失败。
+
+CREATE TABLE IF NOT EXISTS artifact_recording (
+    id            TEXT PRIMARY KEY,
+    tool          TEXT NOT NULL,
+    name          TEXT NOT NULL DEFAULT '',
+    domain        TEXT NOT NULL DEFAULT '',
+    source        TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'recording',
+    request_count INTEGER NOT NULL DEFAULT 0,
+    error         TEXT NOT NULL DEFAULT '',
+    file_path     TEXT NOT NULL DEFAULT '',
+    created_at    TIMESTAMP NOT NULL,
+    updated_at    TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_artifact_recording_tool_created ON artifact_recording(tool, created_at);

@@ -20,6 +20,7 @@ const Concurrent = lazy(() => import('./pages/Concurrent'));
 const Baseline = lazy(() => import('./pages/Baseline'));
 const Probe = lazy(() => import('./pages/Probe'));
 const Maven = lazy(() => import('./pages/Maven'));
+const Artifact = lazy(() => import('./pages/Artifact'));
 const Scripts = lazy(() => import('./pages/Scripts'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Slaves = lazy(() => import('./pages/Slaves'));
@@ -126,6 +127,7 @@ function Authenticated(): JSX.Element {
           <Route path="/baseline" element={<Baseline />} />
           <Route path="/probe" element={<Probe />} />
           <Route path="/maven" element={<Maven />} />
+          <Route path="/artifacts/:tool" element={<Artifact />} />
           <Route path="/scripts" element={<Scripts />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/reports/:id" element={<Reports />} />

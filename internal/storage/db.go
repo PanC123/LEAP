@@ -23,7 +23,7 @@ import (
 const DBFileName = "bench.db"
 
 // SchemaVersion 是当前表结构版本（每次列名/结构变更时递增）。
-const SchemaVersion = "10"
+const SchemaVersion = "11"
 
 // 错误哨兵。
 var (
