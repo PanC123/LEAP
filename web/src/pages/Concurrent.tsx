@@ -241,7 +241,7 @@ export default function Concurrent(): JSX.Element {
 
           <Notice tone="warn">
             {uploadMode === 'unique' && kind === 'generic_upload'
-              ? '每次上传都会流式生成唯一内容（前 32 字节唯一），避免 Artifactory 去重；客户端造数据会占用部分 CPU，请同时观察 slave 负载。'
+              ? '每次上传都会流式生成唯一内容（前 32 字节唯一），避免 Artifactory 去重；该模式会持续上传，可能快速占满 Artifactory 存储，请使用短时任务并监控磁盘，同时观察 slave 负载。'
               : '内容库按 slave 隔离并跨测试复用，第 2 次起的上传会命中 Artifactory 内容去重（不产生真实写盘）。如需测真实写入，请切换为“每次唯一”。'}
           </Notice>
         </Panel>
