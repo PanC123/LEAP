@@ -691,10 +691,6 @@ func (m *Master) handleCreateProbeTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "请求体解析失败")
 		return
 	}
-	if req.URL == "" {
-		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "拨测地址不能为空")
-		return
-	}
 	if req.TargetConcurrency <= 0 {
 		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "target_concurrency 必须大于 0")
 		return
@@ -717,6 +713,10 @@ func (m *Master) handleCreateProbeTask(w http.ResponseWriter, r *http.Request) {
 		if req.CredentialID == "" {
 			req.CredentialID = tgt.CredentialID
 		}
+	}
+	if targetURL == "" {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "拨测地址不能为空")
+		return
 	}
 	spec := TaskSpec{
 		Name:              req.Name,

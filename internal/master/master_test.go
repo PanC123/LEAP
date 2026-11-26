@@ -1699,3 +1699,27 @@ func TestResolveAdminPassword(t *testing.T) {
 		t.Fatal("启动参数未生效")
 	}
 }
+
+// TestProbeTaskUsesSavedTargetWithoutURL 校验保存目标模式下不需要再填 URL。
+func TestProbeTaskUsesSavedTargetWithoutURL(t *testing.T) {
+	m, srv := newTestMaster(t, true)
+	if err := m.Store().UpsertTarget(storage.TargetRow{
+		ID: "tgt_probe", Name: "probe", BaseURL: "http://artifactory.example.com:8081",
+		RepoPath: "bench-local", CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}); err != nil {
+		t.Fatalf("写入目标失败: %v", err)
+	}
+	cookie := browserSession(t, m, srv)
+	var created struct {
+		ID string `json:"id"`
+	}
+	code := postBrowserJSON(t, srv, cookie, protocol.APIPrefix+"/tasks/probe", map[string]any{
+		"name": "probe saved target", "target_id": "tgt_probe",
+		"context_path":       "/artifactory/api/system/ping",
+		"target_concurrency": 1, "ramp_seconds": 0,
+	}, &created)
+	if code != http.StatusOK || created.ID == "" {
+		t.Fatalf("保存目标拨测创建失败: code=%d id=%q", code, created.ID)
+	}
+	_ = postBrowserJSON(t, srv, cookie, protocol.APIPrefix+"/tasks/"+created.ID+"/stop", map[string]any{}, nil)
+}
