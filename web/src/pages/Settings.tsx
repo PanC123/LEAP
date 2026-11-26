@@ -8,8 +8,9 @@
 import { useEffect, useState } from 'react';
 
 import { api, ApiError } from '../api/client';
+import type { CleanupFilesResult } from '../api/client';
 import { Field, Notice, NumberInput, PageHeader, Panel } from '../components/ui';
-import { formatBits } from '../lib/format';
+import { formatBits, formatBytes, formatNumber } from '../lib/format';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
 
 /** Settings 是全局设置页。 */
@@ -26,11 +27,13 @@ export default function Settings(): JSX.Element {
   const [keepDays, setKeepDays] = useState(30);
   const [cleaning, setCleaning] = useState(false);
   const [cleanResult, setCleanResult] = useState<{ deleted_tasks: number; deleted_samples: number } | null>(null);
-  const [mavenInfo, setMavenInfo] = useState<{ configured: boolean; size?: number; updated_at?: string }>({ configured: false });
+  // 清理 slave 本地压测文件
+  const [fileKeepDays, setFileKeepDays] = useState(30);
+  const [fileCleaning, setFileCleaning] = useState(false);
+  const [fileResult, setFileResult] = useState<CleanupFilesResult | null>(null);
 
   useEffect(() => {
     api.settings().then(setSettings).catch(() => undefined);
-    api.mavenSettings().then(setMavenInfo).catch(() => undefined);
     api
       .bootstrap()
       .then((b) => {
@@ -52,22 +55,6 @@ export default function Settings(): JSX.Element {
       setMessage('设置已保存');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '保存失败');
-    }
-  };
-
-  const uploadMavenSettings = async (file: File | undefined) => {
-    if (!file) {
-      return;
-    }
-    setMessage('');
-    setError('');
-    try {
-      const xml = await file.text();
-      await api.saveMavenSettings(xml);
-      setMavenInfo(await api.mavenSettings());
-      setMessage('settings.xml 已上传');
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : '上传 settings.xml 失败');
     }
   };
 
@@ -116,6 +103,36 @@ export default function Settings(): JSX.Element {
     }
   };
 
+  /** cleanupSlaveFiles 清理 worker 本地生成的压测文件。 */
+  const cleanupSlaveFiles = async () => {
+    setError('');
+    setFileResult(null);
+    const label = `确认清理 slave 上 ${fileKeepDays} 天前的压测文件？\n\n· 只会删除修改时间早于该天数的文件\n· 任务运行中时无法清理\n· 删除后下次任务会重新生成文件`;
+    if (!window.confirm(label)) {
+      return;
+    }
+    setFileCleaning(true);
+    try {
+      setFileResult(await api.cleanupSlaveFiles(fileKeepDays));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : '清理 slave 文件失败');
+    } finally {
+      setFileCleaning(false);
+    }
+  };
+
+  const fileStats = (() => {
+    if (!fileResult) {
+      return null;
+    }
+    const results = fileResult.results;
+    return {
+      files: results.reduce((sum, r) => sum + r.files_removed, 0),
+      bytes: results.reduce((sum, r) => sum + r.bytes_freed, 0),
+      failed: results.filter((r) => r.error).length,
+    };
+  })();
+
   return (
     <>
       <PageHeader
@@ -130,7 +147,7 @@ export default function Settings(): JSX.Element {
       {message ? <Notice tone="ok">{message}</Notice> : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
 
-      <div className="grid-2">
+      <div className="grid-2" style={{ alignItems: 'start' }}>
         <Panel title="运行参数">
           <Field
             label="过渡时长(s)"
@@ -221,30 +238,64 @@ export default function Settings(): JSX.Element {
           </p>
         </Panel>
 
-        <Panel
-          title="清理历史数据"
-          subtitle="删除保留期之外的任务、报告与采样点，释放数据库空间"
-        >
-          <Field
-            label="保留天数"
-            hint="早于该天数的任务会被删除。删除是不可恢复的，报告需先导出。"
-          >
-            <NumberInput value={keepDays} min={1} onChange={setKeepDays} />
-          </Field>
-          <button className="btn btn--danger" onClick={cleanupData} disabled={cleaning}>
-            {cleaning ? '清理中…' : `清理 ${keepDays} 天前的数据`}
-          </button>
-          {cleanResult ? (
-            <Notice tone="ok">
-              清理完成：删除任务 {cleanResult.deleted_tasks} 个、采样点 {cleanResult.deleted_samples} 条。
-            </Notice>
-          ) : null}
-          <p className="field__hint" style={{ marginTop: 'var(--space-3)' }}>
-            采样点会随任务一并删除；此外后台还会按「采样保留(h)」定期清理过期采样点。
-          </p>
-        </Panel>
-
         <div className="stack">
+          <Panel title="清理历史数据" subtitle="按保留天数释放数据库与 slave 磁盘空间">
+            <div className="cleanup-section">
+              <div className="cleanup-section__head">
+                <span>数据库历史</span>
+                <span className="field__hint">任务、报告与采样点</span>
+              </div>
+              <div className="cleanup-form">
+                <Field label="保留天数" hint="更早的任务与采样点会被删除">
+                  <NumberInput value={keepDays} min={1} onChange={setKeepDays} />
+                </Field>
+                <button className="btn btn--danger btn--sm" onClick={cleanupData} disabled={cleaning}>
+                  {cleaning ? '清理中…' : '清理数据库'}
+                </button>
+              </div>
+              {cleanResult ? (
+                <Notice tone="ok">
+                  已删除任务 {formatNumber(cleanResult.deleted_tasks)} 个、采样点{' '}
+                  {formatNumber(cleanResult.deleted_samples)} 条。
+                </Notice>
+              ) : null}
+            </div>
+
+            <div className="cleanup-section">
+              <div className="cleanup-section__head">
+                <span>slave 压测文件</span>
+                <span className="field__hint">worker 本地生成的内容库与工作文件</span>
+              </div>
+              <div className="cleanup-form">
+                <Field label="保留天数" hint="只删除修改时间早于该天数的文件">
+                  <NumberInput value={fileKeepDays} min={1} onChange={setFileKeepDays} />
+                </Field>
+                <button className="btn btn--danger btn--sm" onClick={cleanupSlaveFiles} disabled={fileCleaning}>
+                  {fileCleaning ? '清理中…' : '清理 slave 文件'}
+                </button>
+              </div>
+              {fileResult && fileStats ? (
+                <Notice
+                  tone={
+                    fileStats.failed > 0 || fileResult.sent === 0
+                      ? 'danger'
+                      : fileResult.pending > 0
+                        ? 'warn'
+                        : 'ok'
+                  }
+                >
+                  已下发 {fileResult.sent} 个节点
+                  {fileResult.skipped > 0 ? `，跳过 ${fileResult.skipped} 个` : ''}
+                  ：删除 {formatNumber(fileStats.files)} 个文件，释放 {formatBytes(fileStats.bytes)}
+                  {fileResult.pending > 0 ? `；${fileResult.pending} 个节点尚未返回结果` : ''}
+                  {fileStats.failed > 0 ? `；${fileStats.failed} 个节点失败` : ''}
+                  。
+                </Notice>
+              ) : null}
+              <p className="field__hint">清理会删除 worker 上过期文件；下次任务会按需重新生成，不影响历史报告。</p>
+            </div>
+          </Panel>
+
           <Panel title="接入引导码" subtitle="新 slave 首次接入时使用">
             <Field label="连接串">
               <input className="mono" readOnly value={`afb://${bootstrap}@<master>:<port>`} />
@@ -296,31 +347,6 @@ export default function Settings(): JSX.Element {
         </div>
       </div>
 
-      <Panel title="Maven 录制环境" subtitle="master 执行 mvn dependency:go-offline 时使用">
-        <div className="form-grid">
-          <Field label="mvn 路径" hint="绝对路径或 PATH 中的命令，如 /usr/bin/mvn">
-            <input
-              value={settings.mvn_path ?? ''}
-              placeholder="mvn"
-              onChange={(e) => set('mvn_path', e.target.value)}
-            />
-          </Field>
-          <Field label="JAVA_HOME" hint="留空则继承 master 进程环境">
-            <input
-              value={settings.java_home ?? ''}
-              placeholder="/usr/lib/jvm/java-17-openjdk"
-              onChange={(e) => set('java_home', e.target.value)}
-            />
-          </Field>
-        </div>
-        <Field label="settings.xml" hint="会上传到 master 数据目录；录制时临时清空 mirrors，保留 servers/proxies">
-          <input type="file" accept=".xml" onChange={(e) => void uploadMavenSettings(e.target.files?.[0])} />
-          <span className="field__hint" style={{ marginLeft: 'var(--space-2)' }}>
-            {mavenInfo.configured ? `已配置${mavenInfo.size ? ` · ${mavenInfo.size} B` : ''}` : '未配置'}
-          </span>
-        </Field>
-        <p className="field__hint">保存设置后，新建录制任务会读取最新的 mvn / JAVA_HOME。</p>
-      </Panel>
     </>
   );
 }

@@ -130,6 +130,8 @@ type SlaveRuntime struct {
 		Max   float64 `json:"max_ms"`
 	} `json:"latency"`
 	LastReport time.Time `json:"last_report"`
+	// Cleanup 是 slave 最近一次本地文件清理结果（由 report 携带）。
+	Cleanup *protocol.CleanupResult `json:"cleanup,omitempty"`
 
 	// tokenHash 是该 slave 专属 token 的哈希（不参与 JSON 序列化）。
 	tokenHash string
@@ -557,6 +559,10 @@ func (r *Registry) UpdateFromReport(rep protocol.ReportRequest) {
 	rt.LastSeen = rep.Timestamp
 	rt.LastReport = rep.Timestamp
 	rt.Online = true
+	if rep.Cleanup != nil {
+		cleanup := *rep.Cleanup
+		rt.Cleanup = &cleanup
+	}
 	if rep.CmdAck > rt.CmdAck {
 		rt.CmdAck = rep.CmdAck
 	}

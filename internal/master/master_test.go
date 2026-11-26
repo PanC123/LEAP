@@ -595,6 +595,46 @@ func TestMasterCredentialsAreNotLeaked(t *testing.T) {
 
 }
 
+// TestLogoutClearsSessionCookie 验证注销会下发过期的会话 Cookie。
+func TestLogoutClearsSessionCookie(t *testing.T) {
+	m, srv := newTestMaster(t, true)
+	if err := m.Store().SetPassword("known-password"); err != nil {
+		t.Fatalf("设置密码失败: %v", err)
+	}
+	jar := loginCookie(t, srv, "known-password")
+
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+protocol.APIPrefix+"/auth/logout", nil)
+	req.AddCookie(jar)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatalf("注销请求失败: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("注销状态码 = %d, 期望 204", resp.StatusCode)
+	}
+	cleared := false
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == "afb_session" {
+			cleared = cookie.MaxAge < 0
+		}
+	}
+	if !cleared {
+		t.Fatal("注销响应没有清除 afb_session")
+	}
+
+	// 没有 Cookie 时不再通过会话校验。
+	sessionReq, _ := http.NewRequest(http.MethodGet, srv.URL+protocol.APIPrefix+"/auth/session", nil)
+	sessionResp, err := srv.Client().Do(sessionReq)
+	if err != nil {
+		t.Fatalf("会话检查请求失败: %v", err)
+	}
+	defer sessionResp.Body.Close()
+	if sessionResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("无 Cookie 会话状态码 = %d, 期望 401", sessionResp.StatusCode)
+	}
+}
+
 // loginCookie 登录并返回会话 Cookie。
 func loginCookie(t *testing.T, srv *httptest.Server, password string) *http.Cookie {
 	t.Helper()

@@ -97,6 +97,8 @@ type Agent struct {
 	refusal atomic.Value
 	// finishedAcked 标记「任务完成确认」是否已回传（避免重复回传）。
 	finishedAcked atomic.Bool
+	// cleanupResult 是最近一次本地文件清理结果，随上报带回 master。
+	cleanupResult atomic.Pointer[protocol.CleanupResult]
 
 	needFiles atomic.Bool
 }
@@ -413,6 +415,36 @@ func (a *Agent) runScript(script string) {
 	}()
 }
 
+// cleanupFiles 删除本地文件池中早于 beforeUnix 的压测文件。
+//
+// 执行是同步的：master 的长轮询会等它返回；结果写入 cleanupResult，
+// 由下一次 report 带给 master（不另开上报通道）。
+func (a *Agent) cleanupFiles(cleanupID string, beforeUnix int64) {
+	start := time.Now()
+	result := protocol.CleanupResult{
+		CleanupID:  cleanupID,
+		BeforeUnix: beforeUnix,
+		At:         start.UTC(),
+	}
+	if beforeUnix <= 0 {
+		result.Error = "清理截止时间非法"
+		a.cleanupResult.Store(&result)
+		a.logger.Warn("本地文件清理失败", "err", result.Error)
+		return
+	}
+	files, bytes, err := filepool.CleanupOlderThan(a.benchRoot(), time.Unix(beforeUnix, 0))
+	result.FilesRemoved = int64(files)
+	result.BytesFreed = bytes
+	if err != nil {
+		result.Error = err.Error()
+		a.logger.Warn("本地文件清理失败", "err", err, "before", beforeUnix)
+	} else {
+		a.logger.Info("本地文件清理完成", "cleanup_id", cleanupID,
+			"files_removed", files, "bytes_freed", bytes, "elapsed", time.Since(start))
+	}
+	a.cleanupResult.Store(&result)
+}
+
 func truncateOutput(s string, max int) string {
 	if len(s) <= max {
 		return s
@@ -466,6 +498,10 @@ func (a *Agent) buildReport() protocol.ReportRequest {
 		Role:      a.cfg.Role,
 		CmdAck:    atomic.LoadUint64(&a.cmdAck),
 		OS:        &res.OS,
+	}
+	if cleanup := a.cleanupResult.Load(); cleanup != nil {
+		value := *cleanup
+		rep.Cleanup = &value
 	}
 
 	if a.isMonitor() {
@@ -564,6 +600,9 @@ func (a *Agent) handleCommand(ctx context.Context, cmd *protocol.Command) error 
 		a.applySettings(cmd.Settings)
 	case protocol.CommandScript:
 		a.runScript(cmd.Script)
+		return nil
+	case protocol.CommandCleanup:
+		a.cleanupFiles(cmd.CleanupID, cmd.BeforeUnix)
 		return nil
 	case protocol.CommandStop:
 		return a.stopTask(ctx, cmd, false)

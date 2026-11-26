@@ -24,6 +24,7 @@ const Scripts = lazy(() => import('./pages/Scripts'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Slaves = lazy(() => import('./pages/Slaves'));
 const Resources = lazy(() => import('./pages/Resources'));
+const Tools = lazy(() => import('./pages/Tools'));
 const Settings = lazy(() => import('./pages/Settings'));
 
 /** PageFallback 是异步页面加载中的占位。 */
@@ -103,8 +104,18 @@ function Authenticated(): JSX.Element {
     );
   }
 
+  const logout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // 即使服务端会话已失效，也要回到登录页。
+    }
+    setAuthed(false);
+    navigate('/login', { replace: true });
+  };
+
   return (
-    <Shell path={location.pathname} onNavigate={(p) => navigate(p)} toolbar={<ThemeToggle />}>
+    <Shell path={location.pathname} onNavigate={(p) => navigate(p)} toolbar={<ThemeToggle />} onLogout={() => void logout()}>
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<Overview />} />
@@ -120,6 +131,7 @@ function Authenticated(): JSX.Element {
           <Route path="/reports/:id" element={<Reports />} />
           <Route path="/slaves" element={<Slaves />} />
           <Route path="/resources" element={<Resources />} />
+          <Route path="/tools" element={<Tools />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

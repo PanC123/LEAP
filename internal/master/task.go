@@ -626,6 +626,36 @@ func (tm *TaskManager) BroadcastScript(slaveIDs []string, script string) (sent, 
 	return sent, skipped
 }
 
+// BroadcastCleanup 向指定 slave 下发本地压测文件清理指令。
+//
+// 与脚本指令一样，若某个 slave 当前有未取走的指令则跳过，避免覆盖
+// start/stop/abort。返回 sent/skipped。
+func (tm *TaskManager) BroadcastCleanup(slaveIDs []string, cleanupID string, before time.Time) (sent, skipped int) {
+	now := time.Now().UTC()
+	sentIDs := make([]string, 0, len(slaveIDs))
+	tm.mu.Lock()
+	for _, id := range slaveIDs {
+		if _, pending := tm.commands[id]; pending {
+			skipped++
+			continue
+		}
+		tm.commands[id] = &protocol.Command{
+			Type:       protocol.CommandCleanup,
+			Version:    tm.sched.NextCommandVersion(id),
+			IssuedAt:   now,
+			CleanupID:  cleanupID,
+			BeforeUnix: before.Unix(),
+		}
+		sentIDs = append(sentIDs, id)
+		sent++
+	}
+	tm.mu.Unlock()
+	for _, id := range sentIDs {
+		tm.signal(id)
+	}
+	return sent, skipped
+}
+
 // BroadcastSettings 向所有可信 slave 下发一条 settings 指令（热更新本地设置）。
 //
 // 用途：全局设置（上报间隔等）改动后立即生效，不必等下一个任务启动。

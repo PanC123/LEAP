@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // 目录与文件名约定。
@@ -272,6 +273,64 @@ func (p *Pool) Cleanup() (filesRemoved int, bytesFreed int64, err error) {
 		filesRemoved += n
 	}
 	p.closed = true
+	return filesRemoved, bytesFreed, nil
+}
+
+// CleanupOlderThan 删除 root 下修改时间早于 before 的普通文件。
+//
+// root 通常是 <data-dir>/bench，包含内容库 pool/ 与各测试工作目录。
+// 只删除普通文件（不跟随/删除符号链接），随后尽力清理空目录；返回删除
+// 的文件数与释放的字节数。目录不存在视为已经清理完成。
+func CleanupOlderThan(root string, before time.Time) (filesRemoved int, bytesFreed int64, err error) {
+	if root == "" {
+		return 0, 0, errors.New("清理根目录不能为空")
+	}
+	info, statErr := os.Stat(root)
+	if statErr != nil {
+		if errors.Is(statErr, os.ErrNotExist) {
+			return 0, 0, nil
+		}
+		return 0, 0, fmt.Errorf("读取清理根目录失败: %w", statErr)
+	}
+	if !info.IsDir() {
+		return 0, 0, fmt.Errorf("清理根目录不是目录: %s", root)
+	}
+
+	var dirs []string
+	walkErr := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if info.IsDir() {
+			dirs = append(dirs, path)
+			return nil
+		}
+		// 只处理普通文件；符号链接等特殊条目保持原样。
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		if !info.ModTime().Before(before) {
+			return nil
+		}
+		if removeErr := os.Remove(path); removeErr != nil {
+			return removeErr
+		}
+		filesRemoved++
+		bytesFreed += info.Size()
+		return nil
+	})
+	if walkErr != nil {
+		return filesRemoved, bytesFreed, fmt.Errorf("清理文件池失败: %w", walkErr)
+	}
+
+	// 从最深目录往上删，仅删除已经变空的目录；非空目录会自然失败。
+	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
+	for _, dir := range dirs {
+		if dir == root {
+			continue
+		}
+		_ = os.Remove(dir)
+	}
 	return filesRemoved, bytesFreed, nil
 }
 

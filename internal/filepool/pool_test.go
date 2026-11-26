@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // newTestPool 在临时目录上创建一个文件池。
@@ -126,6 +127,47 @@ func TestCleanupRemovesFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(p.ContentPath(0)); !os.IsNotExist(err) {
 		t.Error("清理后内容库文件应不存在")
+	}
+}
+
+// TestCleanupOlderThan 验证只删除截止时间前的普通文件，并清理空目录。
+func TestCleanupOlderThan(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "bench")
+	contentDir := filepath.Join(root, PoolDirName, "slv_test")
+	if err := os.MkdirAll(contentDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldFile := filepath.Join(contentDir, "0.data")
+	newFile := filepath.Join(contentDir, "1.data")
+	if err := os.WriteFile(oldFile, make([]byte, 1024), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(newFile, make([]byte, 2048), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cutoff := time.Now().Add(-time.Hour)
+	oldTime := cutoff.Add(-time.Hour)
+	if err := os.Chtimes(oldFile, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+
+	files, bytes, err := CleanupOlderThan(root, cutoff)
+	if err != nil {
+		t.Fatalf("CleanupOlderThan 失败: %v", err)
+	}
+	if files != 1 || bytes != 1024 {
+		t.Fatalf("清理结果 = %d 个文件 / %d 字节，期望 1 / 1024", files, bytes)
+	}
+	if _, err := os.Stat(oldFile); !os.IsNotExist(err) {
+		t.Fatalf("旧文件未删除: %v", err)
+	}
+	if _, err := os.Stat(newFile); err != nil {
+		t.Fatalf("新文件不应被删除: %v", err)
+	}
+
+	// 根目录不存在时视为已清理完成。
+	if n, b, err := CleanupOlderThan(filepath.Join(root, "missing"), cutoff); err != nil || n != 0 || b != 0 {
+		t.Fatalf("不存在的目录应返回空结果，实际 %d/%d/%v", n, b, err)
 	}
 }
 

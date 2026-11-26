@@ -61,6 +61,11 @@ type (
 		// IncludeSamples 为真时同时清理采样点（默认仅清理任务）。
 		IncludeSamples bool `json:"include_samples"`
 	}
+	// cleanupFilesRequest 是清理 slave 本地压测文件的请求。
+	cleanupFilesRequest struct {
+		// KeepDays 是保留天数：删除早于该天数的文件。
+		KeepDays int `json:"keep_days"`
+	}
 	// targetTestRequest 是测试目标连通性的请求。
 	targetTestRequest struct {
 		// BaseURL 是要测试的地址（可带或不带 /artifactory）。
@@ -176,6 +181,7 @@ func (r concurrencyRequest) resolve() int {
 func (m *Master) registerBrowserRoutes(mux *http.ServeMux) {
 	// 无需鉴权
 	mux.HandleFunc("POST "+protocol.APIPrefix+"/auth/login", m.handleLogin)
+	mux.HandleFunc("POST "+protocol.APIPrefix+"/auth/logout", m.handleLogout)
 	mux.HandleFunc("GET "+protocol.APIPrefix+"/auth/session", m.handleSession)
 
 	// guard 包装需要有效会话的处理器。
@@ -228,6 +234,7 @@ func (m *Master) registerBrowserRoutes(mux *http.ServeMux) {
 	mux.Handle("GET "+protocol.APIPrefix+"/settings", guard(m.handleGetSettings))
 	mux.Handle("PUT "+protocol.APIPrefix+"/settings", guard(m.handlePutSettings))
 	mux.Handle("POST "+protocol.APIPrefix+"/settings/cleanup", guard(m.handleCleanupData))
+	mux.Handle("POST "+protocol.APIPrefix+"/settings/cleanup-files", guard(m.handleCleanupSlaveFiles))
 	mux.Handle("POST "+protocol.APIPrefix+"/settings/password", guard(m.handleChangePassword))
 
 	mux.Handle("GET "+protocol.APIPrefix+"/bootstrap", guard(m.handleGetBootstrap))
@@ -261,6 +268,12 @@ func (m *Master) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true})
+}
+
+// handleLogout 清除浏览器会话。
+func (m *Master) handleLogout(w http.ResponseWriter, r *http.Request) {
+	m.sessions.Clear(w)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleListSlaves 返回 slave 列表。
@@ -1211,6 +1224,110 @@ func (m *Master) handleCleanupData(w http.ResponseWriter, r *http.Request) {
 		"deleted_tasks":   deletedTasks,
 		"deleted_samples": deletedSamples,
 		"cutoff":          cutoff.UTC(),
+	})
+}
+
+// cleanupNodeResult 是单个 worker 的清理结果。
+type cleanupNodeResult struct {
+	SlaveID      string    `json:"slave_id"`
+	Hostname     string    `json:"hostname"`
+	FilesRemoved int64     `json:"files_removed"`
+	BytesFreed   int64     `json:"bytes_freed"`
+	Error        string    `json:"error,omitempty"`
+	At           time.Time `json:"at"`
+}
+
+// cleanupFilesResponse 是清理 slave 本地文件的响应。
+type cleanupFilesResponse struct {
+	Sent    int                 `json:"sent"`
+	Skipped int                 `json:"skipped"`
+	Pending int                 `json:"pending"`
+	Before  time.Time           `json:"before"`
+	Results []cleanupNodeResult `json:"results"`
+}
+
+// handleCleanupSlaveFiles 向在线 worker 下发本地压测文件清理。
+//
+// 有任务运行时拒绝执行；下发后最多等待 15 秒收集节点结果，
+// 未及时返回的节点计入 pending，不会阻塞页面太久。
+func (m *Master) handleCleanupSlaveFiles(w http.ResponseWriter, r *http.Request) {
+	var req cleanupFilesRequest
+	if err := protocol.ReadJSON(r.Body, &req); err != nil {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "请求体解析失败")
+		return
+	}
+	if req.KeepDays <= 0 {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "保留天数必须大于 0")
+		return
+	}
+	if req.KeepDays > 3650 {
+		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "保留天数不能超过 3650")
+		return
+	}
+	if task, ok := m.tasks.Active(); ok {
+		writeError(w, protocol.StatusConflict, protocol.ErrTaskRunning,
+			"任务「"+task.Spec.Name+"」正在运行，请停止后再清理 slave 文件")
+		return
+	}
+
+	m.registry.RefreshOnline()
+	var workerIDs []string
+	for _, rt := range m.registry.OnlineSlaves() {
+		if rt.Role == string(protocol.SlaveRoleWorker) {
+			workerIDs = append(workerIDs, rt.ID)
+		}
+	}
+	if len(workerIDs) == 0 {
+		writeError(w, protocol.StatusConflict, protocol.ErrBadRequest, "没有在线的压测节点")
+		return
+	}
+
+	cleanupID := fmt.Sprintf("cln_%d", time.Now().UnixNano())
+	cutoff := time.Now().UTC().AddDate(0, 0, -req.KeepDays)
+	sent, skipped := m.tasks.BroadcastCleanup(workerIDs, cleanupID, cutoff)
+	if sent == 0 {
+		writeError(w, protocol.StatusConflict, protocol.ErrBadRequest,
+			"压测节点当前都有待执行指令，请稍后再试")
+		return
+	}
+
+	deadline := time.Now().Add(15 * time.Second)
+	results := make([]cleanupNodeResult, 0, sent)
+	seen := make(map[string]bool, sent)
+	for {
+		for _, id := range workerIDs {
+			if seen[id] {
+				continue
+			}
+			rt, ok := m.registry.Get(id)
+			if !ok || rt.Cleanup == nil || rt.Cleanup.CleanupID != cleanupID {
+				continue
+			}
+			seen[id] = true
+			results = append(results, cleanupNodeResult{
+				SlaveID:      id,
+				Hostname:     rt.Hostname,
+				FilesRemoved: rt.Cleanup.FilesRemoved,
+				BytesFreed:   rt.Cleanup.BytesFreed,
+				Error:        rt.Cleanup.Error,
+				At:           rt.Cleanup.At,
+			})
+		}
+		if len(results) >= sent || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	pending := sent - len(results)
+	if pending < 0 {
+		pending = 0
+	}
+	writeJSON(w, http.StatusOK, cleanupFilesResponse{
+		Sent:    sent,
+		Skipped: skipped,
+		Pending: pending,
+		Before:  cutoff,
+		Results: results,
 	})
 }
 

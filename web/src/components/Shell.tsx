@@ -49,6 +49,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/slaves', label: 'Slave 管理', icon: 'M4 5h16v5H4zM4 14h16v5H4zM7 7.5h.01M7 16.5h.01', group: '集群' },
   { path: '/resources', label: '凭据与目标', icon: 'M15 7a3 3 0 11-6 0 3 3 0 016 0zM4 21v-1a5 5 0 0110 0v1M17 11h5v9h-5z', group: '集群' },
   { path: '/scripts', label: '脚本下发', icon: 'M4 4h16v16H4zM7 8l3 2-3 2M12 14h5', group: '系统' },
+  { path: '/tools', label: '工具配置', icon: 'M14 6a4 4 0 01-5.6 3.6L5 13l3 3 3.4-3.4A4 4 0 0114 6zM14 6l4 4M5 19l2-2', group: '系统' },
   { path: '/settings', label: '设置', icon: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 11-4 0v-.1A1.6 1.6 0 009 19.4a1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H3a2 2 0 110-4h.1A1.6 1.6 0 004.6 9a1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V3a2 2 0 114 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H21a2 2 0 110 4h-.1a1.6 1.6 0 00-1.5 1z', group: '系统' },
 ];
 
@@ -94,6 +95,8 @@ export interface ShellProps {
   onNavigate: (path: string) => void;
   /** 顶部工具条内容。 */
   toolbar?: ReactNode;
+  /** 注销回调。 */
+  onLogout?: () => void;
   /** 主内容区。 */
   children: ReactNode;
 }
@@ -221,7 +224,14 @@ export function Shell(props: ShellProps): JSX.Element {
             <span className="breadcrumb__current">{current?.label ?? props.path}</span>
           </nav>
           <div className="topbar__spacer" />
-          {props.toolbar ? <div className="topbar__group">{props.toolbar}</div> : null}
+          <div className="topbar__group">
+            {props.toolbar}
+            {props.onLogout ? (
+              <button className="btn btn--secondary btn--sm" onClick={props.onLogout} title="退出当前登录">
+                注销
+              </button>
+            ) : null}
+          </div>
         </header>
         <main className="content">
           <div className="content__inner">{props.children}</div>

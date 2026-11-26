@@ -15,6 +15,8 @@ const (
 	CommandSettings CommandType = "settings"
 	// CommandScript 下发给 slave 执行一段 shell 脚本（不收集执行状态）。
 	CommandScript CommandType = "script"
+	// CommandCleanup 下发给 slave 清理本地压测文件（按截止时间）。
+	CommandCleanup CommandType = "cleanup"
 )
 
 // Command 是 master 下发给 slave 的指令。
@@ -29,6 +31,10 @@ type Command struct {
 	Scenario ScenarioSpec  `json:"scenario"` // 仅 CommandStart 携带
 	// Script 仅 CommandScript 携带。
 	Script string `json:"script,omitempty"`
+	// CleanupID 仅 CommandCleanup 携带；用于把 slave 的执行结果和本次请求对上。
+	CleanupID string `json:"cleanup_id,omitempty"`
+	// BeforeUnix 仅 CommandCleanup 携带；删除修改时间早于该 Unix 秒的文件。
+	BeforeUnix int64 `json:"before_unix,omitempty"`
 }
 
 // SlaveSettings 是随指令下发的 slave 本地设置。

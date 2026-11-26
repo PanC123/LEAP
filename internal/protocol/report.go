@@ -27,6 +27,18 @@ type ReportRequest struct {
 	Requests []RequestRecord `json:"requests,omitempty"`
 	CmdAck   uint64          `json:"cmd_ack"` // 已执行的指令版本
 	Error    string          `json:"error,omitempty"`
+	// Cleanup 是 slave 最近一次本地文件清理结果（重复上报直到下一次清理）。
+	Cleanup *CleanupResult `json:"cleanup,omitempty"`
+}
+
+// CleanupResult 是 slave 执行一次本地文件清理后的结果。
+type CleanupResult struct {
+	CleanupID    string    `json:"cleanup_id"`
+	BeforeUnix   int64     `json:"before_unix"`
+	FilesRemoved int64     `json:"files_removed"`
+	BytesFreed   int64     `json:"bytes_freed"`
+	At           time.Time `json:"at"`
+	Error        string    `json:"error,omitempty"`
 }
 
 // DestinationStat 是按目标 host 聚合的累计流量（任务内）。

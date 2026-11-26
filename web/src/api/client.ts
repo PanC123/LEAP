@@ -22,6 +22,35 @@ export class ApiError extends Error {
 /** SlaveRole 是 slave 的角色。 */
 export type SlaveRole = 'worker' | 'monitor';
 
+/** CleanupResult 是 slave 最近一次本地文件清理结果。 */
+export interface CleanupResult {
+  cleanup_id: string;
+  before_unix: number;
+  files_removed: number;
+  bytes_freed: number;
+  at: string;
+  error?: string;
+}
+
+/** CleanupNodeResult 是清理接口返回的单个节点执行结果。 */
+export interface CleanupNodeResult {
+  slave_id: string;
+  hostname: string;
+  files_removed: number;
+  bytes_freed: number;
+  error?: string;
+  at: string;
+}
+
+/** CleanupFilesResult 是清理 slave 本地文件的接口响应。 */
+export interface CleanupFilesResult {
+  sent: number;
+  skipped: number;
+  pending: number;
+  before: string;
+  results: CleanupNodeResult[];
+}
+
 /** Slave 是 slave 列表项与 SSE 快照中的 slave 运行时状态。 */
 export interface Slave {
   id: string;
@@ -113,6 +142,8 @@ export interface Slave {
     p999_ms: number;
     max_ms: number;
   };
+  /** 最近一次本地文件清理结果（worker 上报）。 */
+  cleanup?: CleanupResult;
 }
 
 /** CredentialView 是凭据的展示形态（只含掩码）。 */
@@ -560,6 +591,7 @@ export const api = {
     return res;
   },
   session: () => request<{ authenticated: boolean }>('GET', '/auth/session'),
+  logout: () => request<void>('POST', '/auth/logout'),
   version: () => request<{ version: string }>('GET', '/version'),
 
   slaves: async () => listOf(await request<Slave[] | null>('GET', '/slaves')),
@@ -600,6 +632,9 @@ export const api = {
       keep_days: keepDays,
       include_samples: includeSamples,
     }),
+  /** cleanupSlaveFiles 清理 worker 本地早于保留天数的压测文件。 */
+  cleanupSlaveFiles: (keepDays: number) =>
+    request<CleanupFilesResult>('POST', '/settings/cleanup-files', { keep_days: keepDays }),
   /** testTarget 测试 Artifactory 目标的连通性（探测 /api/system/ping）。 */
   testTarget: (req: { base_url: string; context_path?: string; credential_id?: string; target_id?: string }) =>
     request<TargetTestResult>('POST', '/targets/test', req),
