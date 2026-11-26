@@ -635,9 +635,14 @@ func (tm *TaskManager) BroadcastCleanup(slaveIDs []string, cleanupID string, bef
 	sentIDs := make([]string, 0, len(slaveIDs))
 	tm.mu.Lock()
 	for _, id := range slaveIDs {
-		if _, pending := tm.commands[id]; pending {
-			skipped++
-			continue
+		if pending, exists := tm.commands[id]; exists {
+			// 上一次 cleanup 指令可能已经执行完但仍留在队列里（没有
+			// ack 清除机制）；允许用新 cleanup 覆盖它。start/stop/abort
+			// 等控制指令仍然跳过，避免清理动作覆盖任务控制。
+			if pending.Type != protocol.CommandCleanup {
+				skipped++
+				continue
+			}
 		}
 		tm.commands[id] = &protocol.Command{
 			Type:       protocol.CommandCleanup,
