@@ -15,6 +15,7 @@ type uniqueUploadBody struct {
 	header    [32]byte
 	fill      byte
 	offset    int64
+	pattern   [256]byte
 }
 
 func newUniqueUploadBody(size int64, seed string) *uniqueUploadBody {
@@ -28,10 +29,16 @@ func newUniqueUploadBody(size int64, seed string) *uniqueUploadBody {
 		n = n<<8 | uint64(sum[i])
 	}
 	b.fill = byte(n)
+	for i := range b.pattern {
+		b.pattern[i] = b.fill ^ byte(i)
+	}
 	return b
 }
 
 func (b *uniqueUploadBody) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
 	if b.remaining <= 0 {
 		return 0, io.EOF
 	}
@@ -39,13 +46,25 @@ func (b *uniqueUploadBody) Read(p []byte) (int, error) {
 	if n > b.remaining {
 		n = b.remaining
 	}
-	for i := int64(0); i < n; i++ {
-		abs := b.offset + i
-		if abs < int64(len(b.header)) {
-			p[i] = b.header[abs]
-		} else {
-			p[i] = b.fill ^ byte(abs)
+	written := 0
+	// 前 32 字节是唯一前缀；剩余内容按 256 字节周期填充。
+	if b.offset < int64(len(b.header)) {
+		headerLeft := int64(len(b.header)) - b.offset
+		chunk := int(headerLeft)
+		if chunk > int(n) {
+			chunk = int(n)
 		}
+		copy(p[:chunk], b.header[b.offset:])
+		written = chunk
+	}
+	for written < int(n) {
+		start := int((b.offset + int64(written)) & 255)
+		chunk := 256 - start
+		if left := int(n) - written; chunk > left {
+			chunk = left
+		}
+		copy(p[written:written+chunk], b.pattern[start:start+chunk])
+		written += chunk
 	}
 	b.offset += n
 	b.remaining -= n

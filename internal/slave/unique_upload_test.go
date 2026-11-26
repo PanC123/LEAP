@@ -24,3 +24,45 @@ func TestUniqueUploadBodyUniqueAndSized(t *testing.T) {
 		t.Fatal("different seeds produced identical unique prefix")
 	}
 }
+
+func TestUniqueUploadBodyMatchesBytePattern(t *testing.T) {
+	const size = 1000
+	body := newUniqueUploadBody(size, "pattern-seed")
+	var got []byte
+	buf := make([]byte, 77)
+	for {
+		n, err := body.Read(buf)
+		got = append(got, buf[:n]...)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(got) != size {
+		t.Fatalf("len=%d, want %d", len(got), size)
+	}
+	for i, b := range got {
+		var want byte
+		if i < len(body.header) {
+			want = body.header[i]
+		} else {
+			want = body.fill ^ byte(i)
+		}
+		if b != want {
+			t.Fatalf("byte %d = %#x, want %#x", i, b, want)
+		}
+	}
+}
+
+func BenchmarkUniqueUploadBody(b *testing.B) {
+	const size = 64 << 20
+	b.SetBytes(size)
+	for i := 0; i < b.N; i++ {
+		body := newUniqueUploadBody(size, "benchmark-seed")
+		if _, err := io.Copy(io.Discard, body); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
