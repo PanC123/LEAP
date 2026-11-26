@@ -75,13 +75,20 @@ func (m *artifactManager) recordPip(ctx context.Context, rec *artifactRecorder, 
 	}
 	args := []string{"-m", "pip", "install", "--dry-run", "--ignore-installed", "--no-input",
 		"--disable-pip-version-check", "--no-cache-dir", "--prefer-binary",
-		"--report", reportPath, "-r", reqPath, "--index-url", fetchURL}
+		"--report", reportPath, "-r", reqPath}
+	env := append(os.Environ(), "PIP_DISABLE_PIP_VERSION_CHECK=1")
+	// 凭据通过环境变量传入，避免出现在进程参数和错误日志里。
+	if fetchURL != indexURL {
+		env = append(env, "PIP_INDEX_URL="+fetchURL)
+	} else {
+		args = append(args, "--index-url", indexURL)
+	}
 	if strings.HasPrefix(fetchURL, "http://") && trustedHost != "" {
 		args = append(args, "--trusted-host", trustedHost)
 	}
 	cmd := exec.CommandContext(runCtx, python, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "PIP_DISABLE_PIP_VERSION_CHECK=1")
+	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, err := cmd.CombinedOutput()
 	if err != nil {

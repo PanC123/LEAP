@@ -154,14 +154,16 @@ make test-race   # go test -race ./...
 | Docker | 每行一个镜像；Registry v2 API 录制 manifest/config/layers | 无需 docker daemon |
 
 录制结果保存为 JSONL，可下载、导入或直接回放；回放只发 GET/HEAD，失败记录后继续，不重试。
-Python 录制需要 pip 22.2+（`--dry-run` / `--report`）；旧版 pip 会返回 usage 错误，可在「工具配置」填写带新版 pip 的 python 路径。
-回放时可在页面选择 Artifactory 凭据，录制文件本身不保存 `Authorization`。
+Python 录制需要 pip 22.2+（`--dry-run` / `--report`）；旧版 pip 会返回明确提示，可在「工具配置」填写带新版 pip 的 python 路径（Python 3.8+）。
+录制页可选择 Artifactory 凭据：凭据只注入与录制域名相同的主机，不写入 JSONL；回放页也可单独选择凭据。
+Docker 录制直接调用 Registry v2，不需要 docker daemon；只支持 Bearer 认证，不支持需要 `docker login` 的交互式凭据。
 
 ### 上传模式
 
 - **复用内容**（默认）：文件池按 slave 复用，速度快；同一文件第二次上传可能被 Artifactory 内容寻址去重，不产生真实写盘。
 - **每次唯一**：客户端流式生成每次唯一的内容（前 32 字节随任务/槽位/时间变化），避免去重；不落盘、不断生成，适合测真实写入。
-  客户端造数据会占用一部分 CPU，请结合 slave 的 CPU/磁盘曲线解读结果。
+  该模式会持续上传，可能快速占满 Artifactory 存储；请使用短时任务并监控磁盘，不要对生产仓库长时间运行。
+  客户端造数据会占用少量 CPU（10 Gbps 下约 5% 单核），请结合 slave 的 CPU/磁盘曲线解读结果。
 
 ### 项目结构
 
