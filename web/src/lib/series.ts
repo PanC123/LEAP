@@ -131,17 +131,21 @@ export function buildLatencySeries(frames: Frame[]): {
 }
 
 /**
- * buildTpsSeries 构造 TPS 曲线（每秒完成成功数）。
+ * buildTpsSeries 构造 TPS + 失败率曲线。
  *
- * 后端帧里的 completedOk 是**累计完成数**，因此 TPS 必须由相邻帧差分得到，
- * 不能直接把 completedOk 画成折线（那样是一条只增不减的累计曲线）。
+ * 后端帧里的 completedOk / attemptsTotal / attemptsFailed 都是**累计值**：
+ *   - TPS = 相邻帧 completedOk 的增量 / 时间；
+ *   - 失败率 = 相邻帧 attemptsFailed 增量 / attemptsTotal 增量。
+ * 两者都按帧间新增请求计算，避免把「启动前的累计失败」一直带入后续采样。
  */
 export function buildTpsSeries(frames: Frame[]): {
   ts: number[];
   tps: number[];
+  failureRate: number[];
 } {
   const ts: number[] = [];
   const tps: number[] = [];
+  const failureRate: number[] = [];
   for (let i = 1; i < frames.length; i += 1) {
     const prev = frames[i - 1];
     const cur = frames[i];
@@ -149,10 +153,13 @@ export function buildTpsSeries(frames: Frame[]): {
     if (dt <= 0) {
       continue;
     }
+    const attempts = Math.max(0, cur.attemptsTotal - prev.attemptsTotal);
+    const failed = Math.max(0, cur.attemptsFailed - prev.attemptsFailed);
     ts.push(cur.ts);
     tps.push(Math.max(0, (cur.completedOk - prev.completedOk) / dt));
+    failureRate.push(attempts > 0 ? Math.min(100, (failed / attempts) * 100) : 0);
   }
-  return { ts, tps };
+  return { ts, tps, failureRate };
 }
 
 /**

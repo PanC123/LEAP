@@ -303,16 +303,26 @@ export default function Concurrent(): JSX.Element {
             />
           </Panel>
 
-          <Panel title="TPS" subtitle="每秒完成成功数（聚合自压测节点）">
+          <Panel title="TPS" subtitle="每秒完成成功数（左轴） / 失败率（右轴）">
             <TimeSeries
               theme={theme}
               height={200}
+              rightUnit="%"
+              rightMax={100}
               series={[
                 {
                   id: 'c-tps',
                   label: 'TPS',
                   area: true,
                   points: tpsSeries.ts.map((t, i) => ({ ts: t, value: tpsSeries.tps[i] })),
+                },
+                {
+                  id: 'c-failure-rate',
+                  label: '失败率',
+                  color: theme.danger,
+                  unit: '%',
+                  axis: 'right',
+                  points: tpsSeries.ts.map((t, i) => ({ ts: t, value: tpsSeries.failureRate[i] })),
                 },
               ]}
             />

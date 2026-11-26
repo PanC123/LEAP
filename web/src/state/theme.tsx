@@ -12,8 +12,14 @@ import { ChartTheme, readChartTheme } from '../theme/echarts';
 /** ThemeMode 是主题模式。 */
 export type ThemeMode = 'dark' | 'light';
 
-/** STORAGE_KEY 是主题持久化的 localStorage 键。 */
-const STORAGE_KEY = 'afb.theme';
+/**
+ * STORAGE_KEY 是主题持久化的 localStorage 键。
+ *
+ * 使用 v2 键：旧版本可能把 light 写入 afb.theme，升级后如果继续读旧键，
+ * 已访问过的用户仍会停留在浅色，无法实现「默认深色」。v2 让升级后的首次
+ * 打开回到深色；用户之后主动切换仍会持久化在 v2 下。
+ */
+const STORAGE_KEY = 'afb.theme.v2';
 
 /** ThemeContextValue 是主题上下文。 */
 export interface ThemeContextValue {

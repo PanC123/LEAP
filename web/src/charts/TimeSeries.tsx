@@ -37,14 +37,25 @@ export interface TimeSeriesSeries {
   area?: boolean;
   /** 指定颜色（CSS 变量或色值）；不传则按序取主题分类色板。 */
   color?: string;
+  /**
+   * 使用哪一侧纵轴。默认 left；right 用于和主指标量纲不同的辅助指标
+   * （例如 TPS 图里的失败率百分比）。
+   */
+  axis?: 'left' | 'right';
+  /** 该序列自己的单位；不传则沿用图表级 unit。 */
+  unit?: string;
 }
 
 /** TimeSeriesProps 是时序图属性。 */
 export interface TimeSeriesProps {
   /** 曲线列表。 */
   series: TimeSeriesSeries[];
-  /** 纵轴单位（显示在轴名与 tooltip 上）。 */
+  /** 左纵轴单位（显示在轴名与 tooltip 上）。 */
   unit?: string;
+  /** 右纵轴单位；仅当存在 axis='right' 的序列时生效。 */
+  rightUnit?: string;
+  /** 右纵轴固定最大值；不传则使用自动缩放。 */
+  rightMax?: number;
   /** 纵轴是否为对数刻度。 */
   logScale?: boolean;
   /** 图表高度。 */
@@ -79,6 +90,9 @@ function formatValue(value: number, unit?: string): string {
   } else {
     text = value.toFixed(3);
   }
+  if (unit === '%') {
+    return `${text}%`;
+  }
   return unit ? `${text} ${unit}` : text;
 }
 
@@ -89,6 +103,7 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
   const { series, theme } = props;
 
   const option = useMemo<EChartsOption>(() => {
+    const hasRightAxis = series.some((s) => s.axis === 'right');
     const chartSeries = series.map((s, idx) => {
       const color = s.color ?? seriesColor(theme, idx);
       return {
@@ -96,6 +111,7 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
         name: s.label,
         type: 'line',
         data: s.points.map((p) => [p.ts, p.value]),
+        yAxisIndex: s.axis === 'right' ? 1 : 0,
         showSymbol: false,
         symbol: 'none',
         // 实时推送场景下逐点补间动画会造成「整图在动」的错觉，
@@ -114,11 +130,56 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
       };
     });
 
+    const leftAxis = {
+      type: props.logScale ? 'log' : 'value',
+      // 对数轴不能包含 0/负数，兜底给一个正数下界。
+      min: props.logScale ? (v: { min: number }) => Math.max(v.min, 0.001) : undefined,
+      // 线性轴按**窗口内全部数据**自动缩放，并留 8% 顶部余量：
+      // 否则峰值正好贴在绘图区上边缘，既难看清也容易被误以为被裁掉。
+      max: props.logScale
+        ? undefined
+        : (v: { max: number; min: number }) =>
+            v.max === v.min ? v.max + 1 : v.max + (v.max - v.min) * 0.08,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: theme.muted,
+        fontSize: 11,
+        formatter: (value: number) => formatValue(value),
+      },
+      splitLine: { lineStyle: { color: theme.splitLine, width: 1 } },
+      name: props.unit,
+      nameTextStyle: { color: theme.muted, fontSize: 11, align: 'left' as const },
+      nameGap: 12,
+    };
+
+    const rightAxis = {
+      type: 'value',
+      min: 0,
+      max: props.rightMax,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: theme.muted,
+        fontSize: 11,
+        formatter: (value: number) => formatValue(value, props.rightUnit),
+      },
+      // 右轴只作为辅助刻度，不重复画网格线，避免和左轴网格叠在一起。
+      splitLine: { show: false },
+      name: props.rightUnit,
+      nameTextStyle: { color: theme.muted, fontSize: 11, align: 'right' as const },
+      nameGap: 12,
+    };
+
     return {
       backgroundColor: 'transparent',
       animation: false,
-      // 右侧留出图例空间（与带宽图一致，图例统一放右侧）。
-      grid: baseGrid({ top: 16, bottom: 30, right: props.legend === false ? 16 : 118 }),
+      // 右侧要同时容纳图例和可选的右纵轴刻度：有右轴时多留一些空间。
+      grid: baseGrid({
+        top: 16,
+        bottom: 30,
+        right: props.legend === false ? (hasRightAxis ? 70 : 16) : hasRightAxis ? 158 : 118,
+      }),
       legend:
         props.legend === false
           ? undefined
@@ -144,7 +205,12 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
           label: { show: false },
         },
         formatter: (params: unknown) => {
-          const list = params as { seriesName: string; value: [number, number]; color: string }[];
+          const list = params as {
+            seriesName: string;
+            seriesIndex: number;
+            value: [number, number];
+            color: string;
+          }[];
           if (!Array.isArray(list) || list.length === 0) {
             return '';
           }
@@ -154,12 +220,14 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
           const rows = list
             .map((p) => {
               const v = Array.isArray(p.value) ? Number(p.value[1]) : 0;
+              // 每个序列可以有自己的单位（TPS 图：左边 TPS，右边失败率 %）。
+              const unit = series[p.seriesIndex]?.unit ?? props.unit;
               return `<div style="display:flex;align-items:center;gap:6px;line-height:1.7">
                 <span style="width:8px;height:8px;border-radius:2px;background:${p.color};flex:none"></span>
                 <span style="color:${theme.text}">${p.seriesName}</span>
                 <span style="margin-left:auto;font-family:var(--font-mono);color:${theme.textStrong}">${formatValue(
                   v,
-                  props.unit,
+                  unit,
                 )}</span>
               </div>`;
             })
@@ -182,31 +250,10 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
         },
         splitLine: { show: false },
       },
-      yAxis: {
-        type: props.logScale ? 'log' : 'value',
-        // 对数轴不能包含 0/负数，兜底给一个正数下界。
-        min: props.logScale ? (v: { min: number }) => Math.max(v.min, 0.001) : undefined,
-        // 线性轴按**窗口内全部数据**自动缩放，并留 8% 顶部余量：
-        // 否则峰值正好贴在绘图区上边缘，既难看清也容易被误以为被裁掉。
-        max: props.logScale
-          ? undefined
-          : (v: { max: number; min: number }) =>
-              v.max === v.min ? v.max + 1 : v.max + (v.max - v.min) * 0.08,
-        axisLine: { show: false },
-        axisTick: { show: false },
-        axisLabel: {
-          color: theme.muted,
-          fontSize: 11,
-          formatter: (value: number) => formatValue(value),
-        },
-        splitLine: { lineStyle: { color: theme.splitLine, width: 1 } },
-        name: props.unit,
-        nameTextStyle: { color: theme.muted, fontSize: 11, align: 'left' },
-        nameGap: 12,
-      },
+      yAxis: hasRightAxis ? [leftAxis, rightAxis] : leftAxis,
       series: chartSeries,
     } as EChartsOption;
-  }, [series, theme, props.unit, props.logScale, props.legend]);
+  }, [series, theme, props.unit, props.logScale, props.legend, props.rightUnit, props.rightMax]);
 
   const empty = series.every((s) => s.points.length === 0);
   if (empty) {

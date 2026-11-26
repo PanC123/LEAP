@@ -43,6 +43,12 @@ export interface ReplayGroup {
   down: number;
   /** 本桶完成的请求数（1s 时间桶 ≈ TPS；缺失桶为 0）。 */
   tps: number;
+  /** 本桶尝试数（采样点存的是增量，直接求和即该秒尝试数）。 */
+  attempts: number;
+  /** 本桶失败数。 */
+  failures: number;
+  /** 本桶失败率（0-100，百分比）。 */
+  failureRate: number;
   /** 组内最大的 p50（ms，per-slave，仅旧报告兜底用）。 */
   p50: number;
   /** 组内最大的 p95（ms，per-slave，仅旧报告兜底用）。 */
@@ -273,18 +279,25 @@ export function buildReplay(rows: SampleRow[], resolveRole: RoleResolver): Repla
   const latestWorker = new Map<string, SampleRow>();
   for (const bucket of grid) {
     const bucketMap = workerBuckets.get(bucket);
-    // TPS 是「本桶增量」，不能把上一桶的增量延续下来。
+    // TPS / 失败率都是「本桶增量」，不能把上一桶的增量延续下来。
     let tps = 0;
+    let attempts = 0;
+    let failures = 0;
     if (bucketMap) {
       for (const [key, row] of bucketMap) {
         if (row.slave_id) {
           latestWorker.set(key, row);
         }
         tps += row.completed_ok;
+        attempts += row.attempts_total;
+        failures += row.attempts_failed;
       }
     }
     const g = emptyWorkerGroup(bucket);
     g.tps = tps;
+    g.attempts = attempts;
+    g.failures = failures;
+    g.failureRate = attempts > 0 ? Math.min(100, (failures / attempts) * 100) : 0;
     // 老数据没有 slave_id，无法跨桶延续；只保留当前桶里的行。
     const rowsForGroup: SampleRow[] = Array.from(latestWorker.values());
     if (bucketMap) {
@@ -434,6 +447,9 @@ function emptyWorkerGroup(ts: number): ReplayGroup {
     up: 0,
     down: 0,
     tps: 0,
+    attempts: 0,
+    failures: 0,
+    failureRate: 0,
     p50: 0,
     p95: 0,
     p99: 0,

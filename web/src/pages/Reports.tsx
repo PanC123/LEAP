@@ -814,11 +814,13 @@ export default function Reports(): JSX.Element {
               </div>
               <div>
                 <div className="field__label" style={{ marginBottom: 'var(--space-2)' }}>
-                  TPS（每秒完成成功数，聚合自全部压测节点）
+                  TPS（每秒完成成功数，左轴） / 失败率（右轴）
                 </div>
                 <TimeSeries
                   theme={theme}
                   height={200}
+                  rightUnit="%"
+                  rightMax={100}
                   xMin={axisMin}
                   xMax={axisMax}
                   series={[
@@ -827,6 +829,14 @@ export default function Reports(): JSX.Element {
                       label: 'TPS',
                       area: true,
                       points: replay.worker.map((g) => ({ ts: g.ts, value: g.tps })),
+                    },
+                    {
+                      id: 'r-failure-rate',
+                      label: '失败率',
+                      color: theme.danger,
+                      unit: '%',
+                      axis: 'right',
+                      points: replay.worker.map((g) => ({ ts: g.ts, value: g.failureRate })),
                     },
                   ]}
                 />
