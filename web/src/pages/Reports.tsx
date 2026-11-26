@@ -820,8 +820,7 @@ export default function Reports(): JSX.Element {
                   theme={theme}
                   height={200}
                   rightUnit="%"
-                  rightMax={100}
-                  xMin={axisMin}
+                      xMin={axisMin}
                   xMax={axisMax}
                   series={[
                     {

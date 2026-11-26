@@ -156,7 +156,14 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
     const rightAxis = {
       type: 'value',
       min: 0,
-      max: props.rightMax,
+      // 失败率通常远低于 100%；固定 0-100 会把 0.x% 压成一条贴底直线。
+      // 未显式指定时按右轴数据自适应，并至少保留 1% 上限。
+      max:
+        props.rightMax ??
+        ((v: { max: number; min: number }) => {
+          const top = v.max + (v.max - v.min) * 0.08;
+          return Math.max(1, top);
+        }),
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {

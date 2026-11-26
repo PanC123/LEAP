@@ -308,7 +308,6 @@ export default function Concurrent(): JSX.Element {
               theme={theme}
               height={200}
               rightUnit="%"
-              rightMax={100}
               series={[
                 {
                   id: 'c-tps',
