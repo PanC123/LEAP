@@ -716,6 +716,7 @@ export const api = {
     pom?: string;
     gavcs?: string;
     repo?: string;
+    credential_id?: string;
   }) => request<{ id: string; status: string }>('POST', '/maven/recordings', body),
   importMavenRecording: (body: { name: string; domain: string; content: string }) =>
     request<{ id: string; status: string }>('POST', '/maven/recordings/import', body),

@@ -27,6 +27,7 @@ export default function Maven(): JSX.Element {
   const [pom, setPom] = useState('');
   const [gavcs, setGavcs] = useState('');
   const [repo, setRepo] = useState('');
+  const [recordCredentialId, setRecordCredentialId] = useState('');
 
   const [taskName, setTaskName] = useState('Maven 压测');
   const [recordingId, setRecordingId] = useState('');
@@ -106,6 +107,7 @@ export default function Maven(): JSX.Element {
         pom: mode === 'pom' ? pom : undefined,
         gavcs: mode === 'gavc' ? gavcs : undefined,
         repo: repo || undefined,
+        credential_id: recordCredentialId || undefined,
       });
       setMessage(`录制任务已启动：${res2.id}`);
       await reload();
@@ -189,6 +191,14 @@ export default function Maven(): JSX.Element {
           </Field>
           <Field label="目标域名" hint="如 https://artifactory.example.com；多个仓库路径都会经 recorder 转发">
             <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="https://artifactory.example.com" />
+          </Field>
+          <Field label="录制凭据" hint="仅用于访问同一域名的 Artifactory；不写入录制文件">
+            <select value={recordCredentialId} onChange={(e) => setRecordCredentialId(e.target.value)}>
+              <option value="">（无）</option>
+              {res.credentials.map((c) => (
+                <option key={c.id} value={c.id}>{c.name} · {c.kind}</option>
+              ))}
+            </select>
           </Field>
           <Field label="录制方式">
             <select value={mode} onChange={(e) => setMode(e.target.value as 'pom' | 'gavc')}>

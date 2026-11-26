@@ -40,7 +40,7 @@ func TestMavenRecorderFollowsRedirectAndRecordsObservation(t *testing.T) {
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "requests.jsonl")
-	rec, err := newMavenRecorder("rec_test", path)
+	rec, err := newMavenRecorder("rec_test", path, nil, "")
 	if err != nil {
 		t.Fatalf("创建 recorder 失败: %v", err)
 	}
@@ -96,7 +96,7 @@ curl -fsS "$url/artifact.jar" -o /dev/null
 		t.Fatal(err)
 	}
 	pom := `<project><modelVersion>4.0.0</modelVersion><groupId>x</groupId><artifactId>y</artifactId><version>1</version><repositories><repository><id>r</id><url>` + upstream.URL + `</url></repository></repositories></project>`
-	id, err := m.maven.StartRecording(context.Background(), "test", upstream.URL, pom, "", "")
+	id, err := m.maven.StartRecording(context.Background(), "test", upstream.URL, pom, "", "", nil)
 	if err != nil {
 		t.Fatalf("启动录制失败: %v", err)
 	}

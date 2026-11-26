@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/PanC123/LEAP/internal/crypt"
+	"github.com/PanC123/LEAP/internal/protocol"
 	"github.com/PanC123/LEAP/internal/storage"
 )
 
@@ -91,7 +92,7 @@ type mavenObservationLine struct {
 }
 
 // StartRecording 创建并异步执行一次 Maven 依赖录制。
-func (m *mavenManager) StartRecording(ctx context.Context, name, domain, pomXML, gavcs, repo string) (string, error) {
+func (m *mavenManager) StartRecording(ctx context.Context, name, domain, pomXML, gavcs, repo string, cred *protocol.CredentialSpec) (string, error) {
 	name = strings.TrimSpace(name)
 	domain = strings.TrimRight(strings.TrimSpace(domain), "/")
 	if name == "" {
@@ -140,7 +141,7 @@ func (m *mavenManager) StartRecording(ctx context.Context, name, domain, pomXML,
 		return "", err
 	}
 
-	go m.runRecording(context.WithoutCancel(ctx), rec, pomXML, gavcs, repo)
+	go m.runRecording(context.WithoutCancel(ctx), rec, pomXML, gavcs, repo, cred)
 	return id, nil
 }
 
@@ -153,7 +154,7 @@ func (m *mavenManager) release(id string) {
 }
 
 // runRecording 执行一次真实的 mvn dependency:go-offline，并通过本地 recorder 录制请求。
-func (m *mavenManager) runRecording(ctx context.Context, rec storage.MavenRecording, pomXML, gavcs, repo string) {
+func (m *mavenManager) runRecording(ctx context.Context, rec storage.MavenRecording, pomXML, gavcs, repo string, cred *protocol.CredentialSpec) {
 	defer m.release(rec.ID)
 	dir := m.recordingDir(rec.ID)
 	fail := func(err error) {
@@ -169,7 +170,7 @@ func (m *mavenManager) runRecording(ctx context.Context, rec storage.MavenRecord
 	}
 
 	// 启动本地 recorder，先拿到随机端口，再改写 POM 中的仓库 URL。
-	recorder, err := newMavenRecorder(rec.ID, filepath.Join(dir, "requests.jsonl"))
+	recorder, err := newMavenRecorder(rec.ID, filepath.Join(dir, "requests.jsonl"), cred, rec.Domain)
 	if err != nil {
 		fail(err)
 		return
@@ -406,9 +407,12 @@ type mavenRecorder struct {
 	server   *http.Server
 	listener net.Listener
 	client   *http.Client
+	auth     map[string]string
+	authHost string
 }
 
-func newMavenRecorder(id, path string) (*mavenRecorder, error) {
+func newMavenRecorder(id, path string, cred *protocol.CredentialSpec, domain string) (*mavenRecorder, error) {
+	auth, authHost := recordingAuth(cred, domain)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -419,7 +423,7 @@ func newMavenRecorder(id, path string) (*mavenRecorder, error) {
 		return nil, err
 	}
 	r := &mavenRecorder{
-		id: id, file: f, listener: ln,
+		id: id, file: f, listener: ln, auth: auth, authHost: authHost,
 		client: &http.Client{
 			Transport: &http.Transport{DisableCompression: true},
 			CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -502,6 +506,11 @@ func (r *mavenRecorder) handle(w http.ResponseWriter, req *http.Request) {
 		}
 		for k, v := range headers {
 			upReq.Header.Set(k, v)
+		}
+		if len(r.auth) > 0 && strings.EqualFold(upReq.URL.Host, r.authHost) && upReq.Header.Get("Authorization") == "" {
+			for k, v := range r.auth {
+				upReq.Header.Set(k, v)
+			}
 		}
 		resp, err := r.client.Do(upReq)
 		if err != nil {

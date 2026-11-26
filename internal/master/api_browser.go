@@ -118,11 +118,12 @@ type (
 	}
 	// mavenRecordingRequest 是创建 Maven 录制的请求。
 	mavenRecordingRequest struct {
-		Name   string `json:"name"`
-		Domain string `json:"domain"`
-		POM    string `json:"pom"`
-		GAVCs  string `json:"gavcs"`
-		Repo   string `json:"repo"`
+		Name         string `json:"name"`
+		Domain       string `json:"domain"`
+		POM          string `json:"pom"`
+		GAVCs        string `json:"gavcs"`
+		Repo         string `json:"repo"`
+		CredentialID string `json:"credential_id"`
 	}
 	// mavenImportRequest 是导入 Maven 请求文件的请求。
 	mavenImportRequest struct {
@@ -1057,7 +1058,15 @@ func (m *Master) handleCreateMavenRecording(w http.ResponseWriter, r *http.Reque
 		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, "请求体解析失败")
 		return
 	}
-	id, err := m.maven.StartRecording(r.Context(), req.Name, req.Domain, req.POM, req.GAVCs, req.Repo)
+	var cred *protocol.CredentialSpec
+	if req.CredentialID != "" && m.keyring != nil {
+		if row, err := m.store.GetCredential(req.CredentialID); err == nil {
+			if plain, err := m.keyring.Decrypt(row.SecretCT, row.SecretNonce); err == nil {
+				cred = &protocol.CredentialSpec{Kind: row.Kind, Username: row.Username, Secret: string(plain)}
+			}
+		}
+	}
+	id, err := m.maven.StartRecording(r.Context(), req.Name, req.Domain, req.POM, req.GAVCs, req.Repo, cred)
 	if err != nil {
 		writeError(w, protocol.StatusBadRequest, protocol.ErrBadRequest, err.Error())
 		return
