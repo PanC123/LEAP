@@ -308,7 +308,7 @@ export default function Overview(): JSX.Element {
             theme={theme}
             height={240}
             unit="ms"
-            logScale
+           
             series={[
               {
                 id: 'lat-p50',

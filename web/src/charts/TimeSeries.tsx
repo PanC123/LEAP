@@ -57,8 +57,6 @@ export interface TimeSeriesProps {
   rightUnit?: string;
   /** 右纵轴固定最大值；不传则使用自动缩放。 */
   rightMax?: number;
-  /** 纵轴是否为对数刻度。 */
-  logScale?: boolean;
   /** 图表高度。 */
   height?: number;
   /** 主题配色。 */
@@ -133,15 +131,11 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
     });
 
     const leftAxis = {
-      type: props.logScale ? 'log' : 'value',
-      // 对数轴不能包含 0/负数，兜底给一个正数下界。
-      min: props.logScale ? (v: { min: number }) => Math.max(v.min, 0.001) : undefined,
-      // 线性轴按**窗口内全部数据**自动缩放，并留 8% 顶部余量：
-      // 否则峰值正好贴在绘图区上边缘，既难看清也容易被误以为被裁掉。
-      max: props.logScale
-        ? undefined
-        : (v: { max: number; min: number }) =>
-            v.max === v.min ? v.max + 1 : v.max + (v.max - v.min) * 0.08,
+      type: 'value',
+      // 延迟/并发等指标都用线性轴：按窗口内全部数据自动缩放，并留 8% 顶部余量，
+      // 避免峰值正好贴在绘图区上边缘。
+      max: (v: { max: number; min: number }) =>
+        v.max === v.min ? v.max + 1 : v.max + (v.max - v.min) * 0.08,
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
@@ -262,7 +256,7 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
       yAxis: hasRightAxis ? [leftAxis, rightAxis] : leftAxis,
       series: chartSeries,
     } as EChartsOption;
-  }, [series, theme, props.unit, props.logScale, props.legend, props.rightUnit, props.rightMax, tr]);
+  }, [series, theme, props.unit, props.legend, props.rightUnit, props.rightMax, tr]);
 
   const empty = series.every((s) => s.points.length === 0);
   if (empty) {

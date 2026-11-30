@@ -279,7 +279,6 @@ export default function Probe(): JSX.Element {
               theme={theme}
               height={220}
               unit="ms"
-              logScale
               series={[
                 { id: 'p50', label: 'p50', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p50[i] })) },
                 { id: 'p95', label: 'p95', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p95[i] })) },

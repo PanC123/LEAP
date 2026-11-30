@@ -780,7 +780,6 @@ export default function Reports(): JSX.Element {
                     theme={theme}
                     height={200}
                     unit="ms"
-                    logScale
                     xMin={axisMin}
                     xMax={axisMax}
                     series={[
