@@ -6,6 +6,7 @@ import { Field, Notice, NumberInput, PageHeader, Panel, StatusBadge } from '../c
 import { RunningTaskPanel } from '../components/RunningTaskPanel';
 import { ToolIcon } from '../components/ToolIcon';
 import { useFormResources } from '../lib/useFormResources';
+import { useTranslate } from '../i18n';
 import { useRunningTask } from '../lib/useRunningTask';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
 
@@ -82,6 +83,7 @@ export default function Artifact(): JSX.Element {
   const tool: ArtifactTool = isTool(params.tool) ? params.tool : 'npm';
   const cfg = TOOLS[tool];
   const res = useFormResources();
+  const tr = useTranslate();
   const runningTask = useRunningTask();
 
   const [recordings, setRecordings] = useState<ArtifactRecording[]>([]);
@@ -270,7 +272,7 @@ export default function Artifact(): JSX.Element {
             <textarea
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder={cfg.contentPlaceholder}
+              placeholder={tr(cfg.contentPlaceholder)}
               rows={9}
               style={{ width: '100%', marginTop: 'var(--space-2)', fontFamily: 'var(--font-mono)' }}
             />
@@ -392,7 +394,7 @@ export default function Artifact(): JSX.Element {
               <textarea
                 value={importContent}
                 onChange={(e) => setImportContent(e.target.value)}
-                placeholder="或粘贴 JSONL 内容"
+                placeholder={tr('或粘贴 JSONL 内容')}
                 rows={5}
                 style={{ width: '100%', marginTop: 'var(--space-2)', fontFamily: 'var(--font-mono)' }}
               />

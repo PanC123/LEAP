@@ -4,6 +4,7 @@
 import { FormEvent, useState } from 'react';
 
 import { api, ApiError } from '../api/client';
+import { LanguageToggle } from '../components/LanguageToggle';
 
 /** Login 是管理密码登录页。 */
 export default function Login(): JSX.Element {
@@ -27,6 +28,9 @@ export default function Login(): JSX.Element {
 
   return (
     <div className="login">
+      <div className="login__lang">
+        <LanguageToggle />
+      </div>
       {/* 品牌图放大 + 虚化后作为背景氛围；用 <img> 而不是 CSS background，
           避免 esbuild 把 url('/logo.png') 当成需要打包的本地资源。 */}
       <img className="login__bg" src="/logo.png" alt="" aria-hidden="true" />

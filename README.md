@@ -31,6 +31,7 @@ LEAP 是一个自研的分布式 Artifactory 压测与观测工具，用来替�
 - **分布式调度**：1 个 master + N 个 slave；slave 主动外连，天然穿透 NAT / 防火墙。
 - **平滑过渡**：运行中调整目标并发，各 slave 从自身当前实际并发出发，在过渡时长内线性爬升。
 - **三种压测形态**：纯上传 / 纯下载 / 混合；上传支持「复用内容」和「每次唯一」两种模式。
+- **双语界面**：顶栏可切换中文 / English，语言偏好保存在浏览器；左上角固定显示 **LEAP**。
 - **制品压测**：Maven、Npm、Python、Docker；导入 POM / package.json / package-lock.json / requirements.txt / 镜像列表，录制真实下载请求后回放。
 - **基线测试**：并发固定为 1，逐目标串行，横向对比 LB 与各单点；
   目标可以直接从「已保存目标」中选择，自动带出地址、仓库与凭据。
@@ -203,6 +204,7 @@ no external database, no runtime dependencies.
 - **Smooth ramp** — change target concurrency at runtime; every slave starts from its own current
   actual concurrency and interpolates over the configured ramp window.
 - **Upload / download / mixed** — one concurrency slot per unique file, real disk writes.
+- **Bilingual UI** — switch Chinese / English from the top bar; the preference is stored in the browser. **LEAP** is shown at the top-left.
 - **Baseline** — concurrency fixed at 1, targets executed serially, to compare a load balancer
   against individual nodes. Targets can be picked from saved endpoints (URL, repo and credential
   are filled automatically).

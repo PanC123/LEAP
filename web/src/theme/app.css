@@ -116,6 +116,13 @@ code,
   white-space: nowrap;
 }
 
+.sidebar__title--product {
+  font-size: 18px;
+  line-height: 1.05;
+  letter-spacing: 0.16em;
+  font-weight: var(--weight-bold, 700);
+}
+
 .sidebar__subtitle {
   font-size: var(--text-2xs);
   color: var(--text-muted);
@@ -1171,6 +1178,13 @@ input[type='number'] {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   backdrop-filter: blur(18px);
+}
+
+.login__lang {
+  position: absolute;
+  top: var(--space-5);
+  right: var(--space-5);
+  z-index: 2;
 }
 
 .login__brand {

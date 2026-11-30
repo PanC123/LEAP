@@ -13,10 +13,12 @@ import { ToolIcon } from '../components/ToolIcon';
 import { useFormResources } from '../lib/useFormResources';
 import { useRunningTask } from '../lib/useRunningTask';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
+import { useTranslate } from '../i18n';
 
 /** Maven 是 Maven 压测页。 */
 export default function Maven(): JSX.Element {
   const res = useFormResources();
+  const tr = useTranslate();
   const runningTask = useRunningTask();
 
   const [recordings, setRecordings] = useState<MavenRecording[]>([]);
@@ -217,7 +219,7 @@ export default function Maven(): JSX.Element {
               <textarea
                 value={pom}
                 onChange={(e) => setPom(e.target.value)}
-                placeholder="或直接粘贴 pom.xml 内容"
+                placeholder={tr('或直接粘贴 pom.xml 内容')}
                 rows={8}
                 style={{ width: '100%', marginTop: 'var(--space-2)', fontFamily: 'var(--font-mono)' }}
               />
@@ -353,7 +355,7 @@ export default function Maven(): JSX.Element {
               <textarea
                 value={importContent}
                 onChange={(e) => setImportContent(e.target.value)}
-                placeholder="或粘贴 JSONL 内容"
+                placeholder={tr('或粘贴 JSONL 内容')}
                 rows={5}
                 style={{ width: '100%', marginTop: 'var(--space-2)', fontFamily: 'var(--font-mono)' }}
               />

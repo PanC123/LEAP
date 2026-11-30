@@ -12,6 +12,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useLiveMeta } from '../state/live';
 import { ToolIcon, ToolName } from './ToolIcon';
+import { LanguageToggle } from './LanguageToggle';
 
 /** NavItem 是一个导航项。 */
 export interface NavItem {
@@ -137,11 +138,11 @@ export function Shell(props: ShellProps): JSX.Element {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="sidebar__brand">
+        <div className="sidebar__brand" title="LEAP · 分布式压测控制台">
           <img className="sidebar__logo-img" src="/logo-mark.png" alt="LEAP" />
           <div>
-            <div className="sidebar__title">Artifactory Benchmark</div>
-            <div className="sidebar__subtitle">分布式压测控制台</div>
+            <div className="sidebar__title sidebar__title--product">LEAP</div>
+            <div className="sidebar__subtitle">Artifactory Benchmark</div>
           </div>
         </div>
 
@@ -242,6 +243,7 @@ export function Shell(props: ShellProps): JSX.Element {
           <div className="topbar__spacer" />
           <div className="topbar__group">
             {props.toolbar}
+            <LanguageToggle />
             {props.onLogout ? (
               <button className="btn btn--secondary btn--sm" onClick={props.onLogout} title="退出当前登录">
                 注销

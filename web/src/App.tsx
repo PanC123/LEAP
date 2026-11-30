@@ -11,6 +11,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 
 import { api, ApiError, setUnauthorizedHandler } from './api/client';
 import { Shell } from './components/Shell';
+import { LanguageProvider, Localize } from './i18n';
 import { LiveProvider } from './state/live';
 import { ThemeProvider, useTheme } from './state/theme';
 
@@ -147,11 +148,14 @@ function Authenticated(): JSX.Element {
 export function App(): JSX.Element {
   return (
     <ThemeProvider>
-      <BrowserRouter>
-        <LiveProvider>
-          <Authenticated />
-        </LiveProvider>
-      </BrowserRouter>
+      <LanguageProvider>
+        <Localize />
+        <BrowserRouter>
+          <LiveProvider>
+            <Authenticated />
+          </LiveProvider>
+        </BrowserRouter>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }

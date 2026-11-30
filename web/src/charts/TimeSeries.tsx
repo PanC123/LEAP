@@ -13,6 +13,7 @@
 import { useMemo } from 'react';
 
 import { Chart, EChartsOption } from '../components/Chart';
+import { useTranslate } from '../i18n';
 import { baseGrid, baseTooltip, seriesColor, ChartTheme } from '../theme/echarts';
 
 /** TimeSeriesPoint 是一个采样点。 */
@@ -101,6 +102,7 @@ function formatValue(value: number, unit?: string): string {
  */
 export function TimeSeries(props: TimeSeriesProps): JSX.Element {
   const { series, theme } = props;
+  const tr = useTranslate();
 
   const option = useMemo<EChartsOption>(() => {
     const hasRightAxis = series.some((s) => s.axis === 'right');
@@ -108,7 +110,7 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
       const color = s.color ?? seriesColor(theme, idx);
       return {
         id: s.id,
-        name: s.label,
+        name: tr(s.label),
         type: 'line',
         data: s.points.map((p) => [p.ts, p.value]),
         yAxisIndex: s.axis === 'right' ? 1 : 0,
@@ -260,7 +262,7 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
       yAxis: hasRightAxis ? [leftAxis, rightAxis] : leftAxis,
       series: chartSeries,
     } as EChartsOption;
-  }, [series, theme, props.unit, props.logScale, props.legend, props.rightUnit, props.rightMax]);
+  }, [series, theme, props.unit, props.logScale, props.legend, props.rightUnit, props.rightMax, tr]);
 
   const empty = series.every((s) => s.points.length === 0);
   if (empty) {
