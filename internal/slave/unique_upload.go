@@ -3,6 +3,12 @@ package slave
 import (
 	"crypto/sha256"
 	"io"
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
 )
 
 // uniqueUploadBody 在流式上传时生成每次唯一的内容。
@@ -80,4 +86,29 @@ func uniqueSeed(parts ...string) string {
 	}
 	sum := sha256.Sum256(b)
 	return string(sum[:])
+}
+
+// uniquePathSeq 为同纳秒内的多次请求提供额外唯一性。
+var uniquePathSeq atomic.Uint64
+
+// nextUniquePathSuffix 返回一次请求的文件名后缀。
+func nextUniquePathSuffix() string {
+	return strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatUint(uniquePathSeq.Add(1), 36)
+}
+
+// appendUniquePathSuffix 在 URL 文件名中插入唯一后缀，保留扩展名和查询参数。
+// 例如 /1.data?x=1 -> /1-<suffix>.data?x=1。
+func appendUniquePathSuffix(raw, suffix string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	ext := path.Ext(u.Path)
+	base := strings.TrimSuffix(u.Path, ext)
+	if ext == "" {
+		u.Path = base + "-" + suffix
+	} else {
+		u.Path = base + "-" + suffix + ext
+	}
+	return u.String(), nil
 }

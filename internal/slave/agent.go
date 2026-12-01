@@ -631,6 +631,7 @@ func (a *Agent) startTask(ctx context.Context, cmd *protocol.Command) error {
 		FileCount:          cmd.Scenario.FileCount,
 		UploadPercent:      cmd.Scenario.UploadPercent,
 		UniqueUpload:       cmd.Scenario.UniqueUpload,
+		UniqueUploadPath:   cmd.Scenario.UniqueUploadPath,
 		ProbeMethod:        cmd.Scenario.ProbeMethod,
 		ProbeHeaders:       cmd.Scenario.ProbeHeaders,
 		ProbeBody:          cmd.Scenario.ProbeBody,

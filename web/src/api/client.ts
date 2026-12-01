@@ -315,6 +315,7 @@ export interface GenericTaskRequest {
   file_count: number;
   upload_percent: number;
   upload_mode?: 'dedup' | 'unique';
+  unique_path?: boolean;
   target_concurrency: number;
   ramp_seconds: number;
 }

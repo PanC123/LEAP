@@ -54,6 +54,7 @@ export default function Concurrent(): JSX.Element {
   const [fileSize, setFileSize] = useState(10);
   const [uploadPercent, setUploadPercent] = useState(30);
   const [uploadMode, setUploadMode] = useState<'dedup' | 'unique'>('dedup');
+  const [uniquePath, setUniquePath] = useState(false);
   const [concurrency, setConcurrency] = useState(100);
   const [rampSeconds, setRampSeconds] = useState(defaults.rampSeconds);
 
@@ -120,6 +121,7 @@ export default function Concurrent(): JSX.Element {
         file_count: concurrency,
         upload_percent: kind === 'generic_mixed' ? uploadPercent : 0,
         upload_mode: kind === 'generic_upload' ? uploadMode : undefined,
+        unique_path: kind === 'generic_upload' && uploadMode === 'unique' ? uniquePath : false,
         target_concurrency: concurrency,
         ramp_seconds: rampSeconds,
       });
@@ -205,12 +207,37 @@ export default function Concurrent(): JSX.Element {
           ) : null}
 
           {kind === 'generic_upload' ? (
-            <Field label="上传内容" hint="复用内容更快，但第 2 次起可能命中 Artifactory 去重；每次唯一会流式生成新内容">
-              <select value={uploadMode} onChange={(e) => setUploadMode(e.target.value as 'dedup' | 'unique')}>
-                <option value="dedup">复用内容（默认，测网络/并发）</option>
-                <option value="unique">每次唯一（真实写入，客户端生成）</option>
-              </select>
-            </Field>
+            <>
+              <Field label="上传内容" hint="复用内容更快，但第 2 次起可能命中 Artifactory 去重；每次唯一会流式生成新内容">
+                <select
+                  value={uploadMode}
+                  onChange={(e) => {
+                    const mode = e.target.value as 'dedup' | 'unique';
+                    setUploadMode(mode);
+                    if (mode !== 'unique') setUniquePath(false);
+                  }}
+                >
+                  <option value="dedup">复用内容（默认，测网络/并发）</option>
+                  <option value="unique">每次唯一（真实写入，客户端生成）</option>
+                </select>
+              </Field>
+
+              {uploadMode === 'unique' ? (
+                <Field
+                  label="每次唯一文件名"
+                  hint="每个请求生成独立对象路径，避免反复覆盖同一文件；会持续产生大量测试对象，仅建议短时运行。"
+                >
+                  <label className="row row--tight" style={{ cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={uniquePath}
+                      onChange={(e) => setUniquePath(e.target.checked)}
+                    />
+                    <span>每个请求使用独立文件名（不覆盖旧对象）</span>
+                  </label>
+                </Field>
+              ) : null}
+            </>
           ) : null}
 
           <div className="form-grid">
@@ -239,11 +266,17 @@ export default function Concurrent(): JSX.Element {
           {message ? <Notice tone="ok">{message}</Notice> : null}
           {error ? <Notice tone="danger">{error}</Notice> : null}
 
-          <Notice tone="warn">
-            {uploadMode === 'unique' && kind === 'generic_upload'
-              ? '每次上传都会流式生成唯一内容（前 32 字节唯一），避免 Artifactory 去重；该模式会持续上传，可能快速占满 Artifactory 存储，请使用短时任务并监控磁盘，同时观察 slave 负载。'
-              : '内容库按 slave 隔离并跨测试复用，第 2 次起的上传会命中 Artifactory 内容去重（不产生真实写盘）。如需测真实写入，请切换为“每次唯一”。'}
-          </Notice>
+          {kind === 'generic_upload' && uploadMode === 'unique' && uniquePath ? (
+            <Notice tone="danger">
+              <strong>独立文件名模式：</strong>每个请求都会新建对象（例如 1-时间戳.data），不会覆盖旧对象，也不会触发同一路径的 auto-trashcan 冲突。但该模式会持续产生大量测试文件，可能快速占满 Artifactory 存储；请使用短时任务、控制并发，并在结束后清理测试路径。
+            </Notice>
+          ) : (
+            <Notice tone="warn">
+              {uploadMode === 'unique' && kind === 'generic_upload'
+                ? '每次上传都会流式生成唯一内容（前 32 字节唯一），避免 Artifactory 去重；但文件名仍固定，会反复覆盖同一路径。该模式会持续上传，可能快速占满 Artifactory 存储，请使用短时任务并监控磁盘。'
+                : '内容库按 slave 隔离并跨测试复用，第 2 次起的上传会命中 Artifactory 内容去重（不产生真实写盘）。如需测真实写入，请切换为“每次唯一”。'}
+            </Notice>
+          )}
         </Panel>
 
         <div className="stack">

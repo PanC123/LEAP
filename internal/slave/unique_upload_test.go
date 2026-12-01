@@ -66,3 +66,22 @@ func BenchmarkUniqueUploadBody(b *testing.B) {
 		}
 	}
 }
+
+func TestAppendUniquePathSuffix(t *testing.T) {
+	cases := []struct {
+		in, suffix, want string
+	}{
+		{"http://h/artifactory/bench/t/s/1.data", "abc", "http://h/artifactory/bench/t/s/1-abc.data"},
+		{"http://h/a/1.data?x=1", "abc", "http://h/a/1-abc.data?x=1"},
+		{"http://h/a/file", "abc", "http://h/a/file-abc"},
+	}
+	for _, c := range cases {
+		got, err := appendUniquePathSuffix(c.in, c.suffix)
+		if err != nil {
+			t.Fatalf("appendUniquePathSuffix(%q): %v", c.in, err)
+		}
+		if got != c.want {
+			t.Errorf("appendUniquePathSuffix(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

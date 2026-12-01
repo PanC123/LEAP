@@ -295,3 +295,17 @@ func TestAuthHeaders(t *testing.T) {
 		t.Error("无凭据时不应有请求头")
 	}
 }
+
+// TestGenericUploadCarriesUniquePath 验证独立文件名开关被带入执行计划。
+func TestGenericUploadCarriesUniquePath(t *testing.T) {
+	spec := genericSpec(KindGenericUpload, 2, 0)
+	spec.UniqueUpload = true
+	spec.UniqueUploadPath = true
+	plan, err := Build(spec)
+	if err != nil {
+		t.Fatalf("Build 失败: %v", err)
+	}
+	if !plan.UniqueUpload || !plan.UniqueUploadPath {
+		t.Fatalf("plan UniqueUpload=%v UniqueUploadPath=%v, 期望都为 true", plan.UniqueUpload, plan.UniqueUploadPath)
+	}
+}

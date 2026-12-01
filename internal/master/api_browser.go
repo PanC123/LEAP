@@ -92,6 +92,7 @@ type (
 		TargetConcurrency int    `json:"target_concurrency"`
 		RampSeconds       int    `json:"ramp_seconds"`
 		UploadMode        string `json:"upload_mode"`
+		UniquePath        bool   `json:"unique_path"`
 	}
 	// probeTaskRequest 是创建 HTTP 拨测任务的请求。
 	probeTaskRequest struct {
@@ -643,6 +644,7 @@ func (m *Master) handleCreateGenericTask(w http.ResponseWriter, r *http.Request)
 		req.FileCount = req.TargetConcurrency
 	}
 	uniqueUpload := req.UploadMode == "unique" && kind == string(scenarioKindUpload)
+	uniqueUploadPath := req.UniquePath && uniqueUpload
 	// 目标地址与仓库路径的解析顺序：
 	//   1. 选了目标 → 用目标的地址（补回 /artifactory 上下文根）与仓库路径；
 	//   2. 没选目标 → 用表单里手填的地址（原样使用，不擅自加上下文根）。
@@ -671,15 +673,17 @@ func (m *Master) handleCreateGenericTask(w http.ResponseWriter, r *http.Request)
 		FileCount:         req.FileCount,
 		UploadPercent:     req.UploadPercent,
 		Scenario: protocol.ScenarioSpec{
-			Kind:          kind,
-			BaseURL:       baseURL,
-			RepoPath:      repoPath,
-			FileSize:      req.FileSize,
-			FileCount:     req.FileCount,
-			UploadPercent: req.UploadPercent,
-			UniqueUpload:  uniqueUpload,
+			Kind:             kind,
+			BaseURL:          baseURL,
+			RepoPath:         repoPath,
+			FileSize:         req.FileSize,
+			FileCount:        req.FileCount,
+			UploadPercent:    req.UploadPercent,
+			UniqueUpload:     uniqueUpload,
+			UniqueUploadPath: uniqueUploadPath,
 		},
-		UniqueUpload: uniqueUpload,
+		UniqueUpload:     uniqueUpload,
+		UniqueUploadPath: uniqueUploadPath,
 	}
 	m.createAndStartTask(w, spec)
 }

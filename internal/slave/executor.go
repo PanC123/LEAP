@@ -813,6 +813,15 @@ func (e *Executor) execRequest(ctx context.Context, s *Slot) {
 func (e *Executor) do(ctx context.Context, s *Slot) (status int, nbytes int64, reqURL, host, ip string, err error) {
 	req := s.Plan.Request
 	target := scenario.RenderURL(req.URL, e.taskID, e.slaveID, s.Plan.FileIndex)
+	// 独立文件名模式：每个请求生成新的对象路径，避免固定路径覆盖触发
+	// Artifactory auto-trashcan / 属性设置竞争。失败重试也会换新路径。
+	if e.plan.UniqueUploadPath && s.Plan.Direction == scenario.DirectionUpload && req.UploadSize > 0 {
+		if uniqueTarget, pathErr := appendUniquePathSuffix(target, nextUniquePathSuffix()); pathErr == nil {
+			target = uniqueTarget
+		} else {
+			slog.Warn("生成唯一上传路径失败，使用原路径", "err", pathErr)
+		}
+	}
 	reqURL = target
 	if u, parseErr := url.Parse(target); parseErr == nil {
 		host = u.Hostname()

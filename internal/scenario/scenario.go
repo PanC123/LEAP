@@ -67,16 +67,17 @@ const FilePathPrefix = "bench"
 
 // Spec 是构造 Plan 所需的全部输入。
 type Spec struct {
-	Kind          Kind
-	BaseURL       string
-	RepoPath      string
-	Credential    *Credential
-	FileSize      int64
-	FileCount     int
-	UploadPercent int
-	UniqueUpload  bool
-	ProbeMethod   string
-	ProbeHeaders  map[string]string
+	Kind             Kind
+	BaseURL          string
+	RepoPath         string
+	Credential       *Credential
+	FileSize         int64
+	FileCount        int
+	UploadPercent    int
+	UniqueUpload     bool
+	UniqueUploadPath bool
+	ProbeMethod      string
+	ProbeHeaders     map[string]string
 	// ProbeBody 是拨测请求的请求体内容。
 	ProbeBody string
 	// ProbeBodyType 是请求体类型：json|text|form|xml|raw；空 = 不带请求体。
@@ -95,11 +96,12 @@ type Credential struct {
 
 // Plan 是一次任务在单个 slave 上的执行计划。
 type Plan struct {
-	Kind         Kind
-	UniqueUpload bool
-	Phases       []PhasePlan
-	Baseline     *BaselinePlan
-	Maven        *MavenPlan
+	Kind             Kind
+	UniqueUpload     bool
+	UniqueUploadPath bool
+	Phases           []PhasePlan
+	Baseline         *BaselinePlan
+	Maven            *MavenPlan
 }
 
 // PhasePlan 是一个执行阶段。

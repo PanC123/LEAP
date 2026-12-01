@@ -62,6 +62,7 @@ type TaskSpec struct {
 	FileCount          int
 	UploadPercent      int
 	UniqueUpload       bool
+	UniqueUploadPath   bool
 	BaselineTargets    []protocol.BaselineTarget
 	BaselineIterations int
 }
