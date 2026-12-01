@@ -216,7 +216,7 @@ export async function exportCurrentPage(options: ExportOptions = {}): Promise<st
   const root = document.documentElement.cloneNode(true) as HTMLElement;
   root.querySelectorAll('script, link').forEach((node) => node.remove());
   // 导出是只读报告：去掉应用导航（左侧栏目 + 顶部工具条）、确认弹窗和导出按钮。
-  root.querySelectorAll('.sidebar, .topbar, .confirm-backdrop, [data-export-transient]').forEach((node) => node.remove());
+  root.querySelectorAll('.sidebar, .topbar, .page-header__actions, .confirm-backdrop, [data-export-transient]').forEach((node) => node.remove());
 
   const charts: ExportedChart[] = [];
   const originals = Array.from(document.querySelectorAll<HTMLElement>('.chart'));
