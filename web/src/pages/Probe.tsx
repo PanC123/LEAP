@@ -7,11 +7,21 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { api, ApiError } from '../api/client';
+import { BandwidthStack } from '../charts/BandwidthStack';
+import { MonitorCharts } from '../charts/MonitorCharts';
 import { TimeSeries } from '../charts/TimeSeries';
 import { Field, Notice, NumberInput, PageHeader, Panel } from '../components/ui';
 import { RunningTaskPanel } from '../components/RunningTaskPanel';
-import { formatMs, formatNumber } from '../lib/format';
-import { buildLatencySeries, trimFrames } from '../lib/series';
+import { formatMs, formatNumber, formatRate } from '../lib/format';
+import {
+  buildConcurrencySeries,
+  buildLatencySeries,
+  buildMonitorSeries,
+  buildSliceSeries,
+  buildTpsSeries,
+  filterSlices,
+  trimFrames,
+} from '../lib/series';
 import { useFormResources } from '../lib/useFormResources';
 import { useRunningTask } from '../lib/useRunningTask';
 import { useGlobalDefaults } from '../lib/useGlobalDefaults';
@@ -23,7 +33,7 @@ import { useAutoDismiss } from '../lib/useAutoDismiss';
 export default function Probe(): JSX.Element {
   const theme = useChartTheme();
   const frames = useLiveFrames();
-    const res = useFormResources();
+  const res = useFormResources();
   const runningTask = useRunningTask();
   const defaults = useGlobalDefaults();
 
@@ -56,8 +66,20 @@ export default function Probe(): JSX.Element {
   }, [defaults.rampSeconds]);
 
   const windowed = useMemo(() => trimFrames(frames), [frames]);
+  const sliceData = useMemo(() => buildSliceSeries(windowed), [windowed]);
+  const conc = useMemo(() => buildConcurrencySeries(windowed), [windowed]);
+  const tpsSeries = useMemo(() => buildTpsSeries(windowed), [windowed]);
+  const monitor = useMemo(() => buildMonitorSeries(windowed), [windowed]);
+  const workerSlices = useMemo(() => filterSlices(sliceData.slices, 'worker'), [sliceData.slices]);
+  const monitorSlices = useMemo(() => filterSlices(sliceData.slices, 'monitor'), [sliceData.slices]);
   const lat = useMemo(() => buildLatencySeries(windowed), [windowed]);
   const last = windowed.length > 0 ? windowed[windowed.length - 1] : null;
+  const prev = windowed.length > 1 ? windowed[windowed.length - 2] : null;
+  const currentTps =
+    last && prev && last.ts > prev.ts
+      ? Math.max(0, (last.completedOk - prev.completedOk) / ((last.ts - prev.ts) / 1000))
+      : 0;
+  const errorRate = last && last.attemptsTotal > 0 ? last.attemptsFailed / last.attemptsTotal : 0;
 
   const submit = async () => {
     setMessage('');
@@ -274,33 +296,30 @@ export default function Probe(): JSX.Element {
         </Panel>
 
         <div className="stack">
-          <Panel title="响应时间" subtitle="全局累计直方图口径（对数轴）">
-            <TimeSeries
-              theme={theme}
-              height={220}
-              unit="ms"
-              series={[
-                { id: 'p50', label: 'p50', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p50[i] })) },
-                { id: 'p95', label: 'p95', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p95[i] })) },
-                { id: 'p99', label: 'p99', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p99[i] })) },
-              ]}
-            />
-          </Panel>
+          <RunningTaskPanel kinds={['http_probe']} />
 
-          <Panel title="当前指标">
-            {last ? (
+          {last ? (
+            <Panel title="当前累计">
               <div className="dl">
                 <div className="dl__item">
-                  <span className="dl__label">p50</span>
-                  <span className="dl__value">{formatMs(last.p50)}</span>
+                  <span className="dl__label">上传带宽</span>
+                  <span className="dl__value">{formatRate(last.uploadBps)}</span>
                 </div>
                 <div className="dl__item">
-                  <span className="dl__label">p95</span>
-                  <span className="dl__value">{formatMs(last.p95)}</span>
+                  <span className="dl__label">下载带宽</span>
+                  <span className="dl__value">{formatRate(last.downloadBps)}</span>
                 </div>
                 <div className="dl__item">
-                  <span className="dl__label">p99</span>
-                  <span className="dl__value">{formatMs(last.p99)}</span>
+                  <span className="dl__label">总带宽</span>
+                  <span className="dl__value">{formatRate(last.uploadBps + last.downloadBps)}</span>
+                </div>
+                <div className="dl__item">
+                  <span className="dl__label">TPS</span>
+                  <span className="dl__value">{currentTps.toFixed(1)}</span>
+                </div>
+                <div className="dl__item">
+                  <span className="dl__label">错误率</span>
+                  <span className="dl__value">{(errorRate * 100).toFixed(2)}%</span>
                 </div>
                 <div className="dl__item">
                   <span className="dl__label">尝试 / 失败</span>
@@ -308,13 +327,87 @@ export default function Probe(): JSX.Element {
                     {formatNumber(last.attemptsTotal)} / {formatNumber(last.attemptsFailed)}
                   </span>
                 </div>
+                <div className="dl__item">
+                  <span className="dl__label">完成成功</span>
+                  <span className="dl__value">{formatNumber(last.completedOk)}</span>
+                </div>
+                <div className="dl__item">
+                  <span className="dl__label">p95</span>
+                  <span className="dl__value">{formatMs(last.p95)}</span>
+                </div>
               </div>
-            ) : (
-              <p className="field__hint">等待指标…</p>
-            )}
+            </Panel>
+          ) : null}
+
+          <Panel title="并发" subtitle="目标 / 实际">
+            <TimeSeries
+              theme={theme}
+              height={220}
+              series={[
+                {
+                  id: 'probe-target',
+                  label: '目标并发',
+                  dashed: true,
+                  points: conc.ts.map((t, i) => ({ ts: t, value: conc.target[i] })),
+                },
+                {
+                  id: 'probe-actual',
+                  label: '实际并发',
+                  area: true,
+                  points: conc.ts.map((t, i) => ({ ts: t, value: conc.actual[i] })),
+                },
+              ]}
+            />
           </Panel>
 
-          <RunningTaskPanel kinds={['http_probe']} />
+          <Panel title="TPS" subtitle="每秒完成成功数（左轴） / 失败率（右轴）">
+            <TimeSeries
+              theme={theme}
+              height={200}
+              rightUnit="%"
+              series={[
+                {
+                  id: 'probe-tps',
+                  label: 'TPS',
+                  area: true,
+                  points: tpsSeries.ts.map((t, i) => ({ ts: t, value: tpsSeries.tps[i] })),
+                },
+                {
+                  id: 'probe-failure-rate',
+                  label: '失败率',
+                  color: theme.danger,
+                  unit: '%',
+                  axis: 'right',
+                  points: tpsSeries.ts.map((t, i) => ({ ts: t, value: tpsSeries.failureRate[i] })),
+                },
+              ]}
+            />
+          </Panel>
+
+          <Panel title="压测带宽" subtitle="上传为正、下载为负（聚合自压测节点）">
+            <BandwidthStack ts={sliceData.ts} slices={workerSlices} theme={theme} height={240} />
+          </Panel>
+
+          <Panel title="监控节点网卡带宽" subtitle="聚合自监控节点（monitor）：上方为发送、下方为接收">
+            <BandwidthStack ts={sliceData.ts} slices={monitorSlices} theme={theme} height={240} />
+          </Panel>
+
+          <Panel title="延迟分位" subtitle="所有 slave 的请求合并后计算">
+            <TimeSeries
+              theme={theme}
+              height={200}
+              unit="ms"
+              series={[
+                { id: 'probe-p50', label: 'p50', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p50[i] })) },
+                { id: 'probe-p95', label: 'p95', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p95[i] })) },
+                { id: 'probe-p99', label: 'p99', points: lat.ts.map((t, i) => ({ ts: t, value: lat.p99[i] })) },
+              ]}
+            />
+          </Panel>
+
+          <Panel title="监控节点资源" subtitle="以下指标全部聚合自 monitor 节点">
+            <MonitorCharts data={monitor} theme={theme} compact />
+          </Panel>
         </div>
       </div>
     </>
