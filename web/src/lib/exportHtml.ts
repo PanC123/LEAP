@@ -105,6 +105,33 @@ async function inlineImages(root: HTMLElement): Promise<void> {
   );
 }
 
+/** stripTableActions 去掉列表里的勾选/操作列，导出件保持只读。 */
+function stripTableActions(root: HTMLElement): void {
+  root.querySelectorAll('table').forEach((table) => {
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    if (headers.length === 0) {
+      return;
+    }
+    const drop = new Set<number>();
+    headers.forEach((th, index) => {
+      const text = (th.textContent ?? '').trim();
+      if (th.querySelector('input[type="checkbox"]') || text === '操作' || /^Actions?$/i.test(text)) {
+        drop.add(index);
+      }
+    });
+    if (drop.size === 0) {
+      return;
+    }
+    table.querySelectorAll('tr').forEach((tr) => {
+      Array.from(tr.children).forEach((cell, index) => {
+        if (drop.has(index)) {
+          cell.remove();
+        }
+      });
+    });
+  });
+}
+
 /** collectCss 读取当前页面的样式表并合并。 */
 async function collectCss(): Promise<string> {
   const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
@@ -217,6 +244,8 @@ export async function exportCurrentPage(options: ExportOptions = {}): Promise<st
   root.querySelectorAll('script, link').forEach((node) => node.remove());
   // 导出是只读报告：去掉应用导航（左侧栏目 + 顶部工具条）、确认弹窗和导出按钮。
   root.querySelectorAll('.sidebar, .topbar, .page-header__actions, .confirm-backdrop, [data-export-transient]').forEach((node) => node.remove());
+
+  stripTableActions(root);
 
   const charts: ExportedChart[] = [];
   const originals = Array.from(document.querySelectorAll<HTMLElement>('.chart'));
