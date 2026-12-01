@@ -8,11 +8,15 @@
 #   export GOSUMDB="sum.golang.org https://goproxy.cn/sumdb/sum.golang.org"
 
 SHELL := /bin/bash
+GO ?= go
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
+DIST := dist
+# 发布包固定只输出这三个二进制，外加 SHA256SUMS；不再生成 tar.gz。
+RELEASE_BINS := bench-linux-amd64 bench-linux-arm64 bench-darwin-arm64
 
 # 目标平台（可覆盖）：make build PLATFORM=linux/amd64
-PLATFORM ?= $(shell go env GOOS)/$(shell go env GOARCH)
+PLATFORM ?= $(shell $(GO) env GOOS)/$(shell $(GO) env GOARCH)
 BINARY  := bench-$(subst /,-,$(PLATFORM))
 
 export CGO_ENABLED := 0
@@ -29,46 +33,53 @@ deps:
 web:
 	cd web && npm run build
 
-## 构建二进制（自动先构建前端）
+## 开发构建当前平台到 dist/（不是发布包）
 .PHONY: build
 build: web
-	go build -trimpath -ldflags "$(LDFLAGS)" -o dist/$(BINARY) ./cmd/bench
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(DIST)/$(BINARY) ./cmd/bench
 
-## 仅构建当前平台到 dist/
+## 仅构建当前平台到 dist/（不是发布包）
 .PHONY: build-local
 build-local: web
-	go build -trimpath -ldflags "$(LDFLAGS)" -o dist/bench ./cmd/bench
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(DIST)/bench ./cmd/bench
 
-## 交叉编译到 dist/（默认 linux/amd64 + linux/arm64 + darwin/arm64）
+## 发布打包：清理 dist/，只生成 3 个二进制 + SHA256SUMS（不生成 tar.gz）
 .PHONY: release
 release: web
+	rm -rf $(DIST)
+	mkdir -p $(DIST)
 	@for p in linux/amd64 linux/arm64 darwin/arm64; do \
-		out=dist/bench-$$(echo $$p | tr / -); \
+		out=$(DIST)/bench-$$(echo $$p | tr / -); \
 		echo "building $$out"; \
-		GOOS=$${p%/*} GOARCH=$${p#*/} go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/bench || exit 1; \
+		GOOS=$${p%/*} GOARCH=$${p#*/} $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/bench || exit 1; \
 	done
-	@ls -la dist/
+	@cd $(DIST) && if command -v shasum >/dev/null 2>&1; then \
+		shasum -a 256 $(RELEASE_BINS) > SHA256SUMS; \
+	else \
+		sha256sum $(RELEASE_BINS) > SHA256SUMS; \
+	fi
+	@ls -lh $(DIST)
 
 ## 运行测试
 .PHONY: test
 test:
-	go test ./... -count=1
+	$(GO) test ./... -count=1
 
 ## 测试 + 竞态检测
 .PHONY: test-race
 test-race:
-	go test ./... -race -count=1
+	$(GO) test ./... -race -count=1
 
 ## 覆盖率
 .PHONY: cover
 cover:
-	go test ./... -coverprofile=coverage.out -count=1
-	go tool cover -func=coverage.out | tail -20
+	$(GO) test ./... -coverprofile=coverage.out -count=1
+	$(GO) tool cover -func=coverage.out | tail -20
 
 ## 静态检查
 .PHONY: vet
 vet:
-	go vet ./...
+	$(GO) vet ./...
 
 ## 格式化
 .PHONY: fmt

@@ -127,11 +127,22 @@ CGO_ENABLED=0 go build -o bench ./cmd/bench
 ```bash
 make deps        # 安装前端依赖
 make web         # 构建前端到 internal/webui/dist
-make build       # 构建当前平台二进制到 dist/
-make release     # linux/amd64 + linux/arm64 + darwin/arm64
+make build       # 开发构建当前平台二进制到 dist/
+make release     # 清理 dist/，生成 3 个发布二进制 + SHA256SUMS
 make test        # go test ./...
 make test-race   # go test -race ./...
 ```
+
+`make release` 的 `dist/` 策略固定为：
+
+```text
+bench-linux-amd64
+bench-linux-arm64
+bench-darwin-arm64
+SHA256SUMS
+```
+
+即**只生成三个二进制和一个校验文件**，不再生成版本化 tar.gz 或解包目录；每次打包前会清空 `dist/` 里的旧产物。`make build` 仅用于本机开发，不视为发布包。
 
 产物是静态链接二进制，目标服务器无需安装 Go / Node / 数据库。
 
@@ -286,11 +297,22 @@ immediately**. New slaves stay `pending` until trusted on the **Slaves** page.
 ```bash
 make deps        # install frontend dependencies
 make web         # build frontend into internal/webui/dist
-make build       # build binary into dist/
-make release     # linux/amd64, linux/arm64, darwin/arm64
+make build       # development build into dist/
+make release     # clean dist/, build 3 release binaries + SHA256SUMS
 make test        # go test ./...
 make test-race   # go test -race ./...
 ```
+
+`make release` always produces exactly these `dist/` files:
+
+```text
+bench-linux-amd64
+bench-linux-arm64
+bench-darwin-arm64
+SHA256SUMS
+```
+
+No versioned tar.gz or unpacked directories, and old `dist/` contents are removed before each release. `make build` is a local development build, not a release artifact.
 
 The output is a statically linked binary; target hosts need no Go, Node or database.
 
