@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 
 import { api, ApiError, Slave } from '../api/client';
 import { Field, Notice, PageHeader, Panel } from '../components/ui';
+import { confirmDialog } from '../lib/confirm';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
 
 /** Scripts 是脚本下发页。 */
@@ -40,7 +41,7 @@ export default function Scripts(): JSX.Element {
     }
     const targetLabel =
       target === 'master' ? 'master 本机' : target === 'all' ? '全部在线节点' : '指定 slave';
-    if (!window.confirm(`确认向 ${targetLabel} 下发并执行该脚本？此操作不可撤销。`)) {
+    if (!(await confirmDialog({ title: '确认下发', message: `确认向 ${targetLabel} 下发并执行该脚本？此操作不可撤销。`, confirmText: '下发', tone: 'danger' }))) {
       return;
     }
     setBusy(true);

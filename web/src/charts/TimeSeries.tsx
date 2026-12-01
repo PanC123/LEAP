@@ -140,12 +140,12 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
       axisTick: { show: false },
       axisLabel: {
         color: theme.muted,
-        fontSize: 11,
+        fontSize: 12,
         formatter: (value: number) => formatValue(value),
       },
       splitLine: { lineStyle: { color: theme.splitLine, width: 1 } },
       name: props.unit,
-      nameTextStyle: { color: theme.muted, fontSize: 11, align: 'left' as const },
+      nameTextStyle: { color: theme.muted, fontSize: 12, align: 'left' as const },
       nameGap: 12,
     };
 
@@ -164,13 +164,13 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
       axisTick: { show: false },
       axisLabel: {
         color: theme.muted,
-        fontSize: 11,
+        fontSize: 12,
         formatter: (value: number) => formatValue(value, props.rightUnit),
       },
       // 右轴只作为辅助刻度，不重复画网格线，避免和左轴网格叠在一起。
       splitLine: { show: false },
       name: props.rightUnit,
-      nameTextStyle: { color: theme.muted, fontSize: 11, align: 'right' as const },
+      nameTextStyle: { color: theme.muted, fontSize: 12, align: 'right' as const },
       nameGap: 12,
     };
 
@@ -195,7 +195,7 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
               itemWidth: 12,
               itemHeight: 3,
               itemGap: 10,
-              textStyle: { color: theme.text, fontSize: 11 },
+              textStyle: { color: theme.text, fontSize: 12 },
               inactiveColor: theme.muted,
               selectedMode: true,
             },
@@ -246,7 +246,7 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
         axisTick: { show: false },
         axisLabel: {
           color: theme.muted,
-          fontSize: 11,
+          fontSize: 12,
           hideOverlap: true,
           formatter: (value: number) =>
             new Date(value).toLocaleTimeString('zh-CN', { hour12: false, minute: '2-digit', second: '2-digit' }),

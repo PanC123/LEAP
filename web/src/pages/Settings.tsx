@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { CleanupFilesResult } from '../api/client';
 import { Field, Notice, NumberInput, PageHeader, Panel } from '../components/ui';
+import { confirmDialog } from '../lib/confirm';
 import { formatBits, formatBytes, formatNumber } from '../lib/format';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
 
@@ -89,7 +90,7 @@ export default function Settings(): JSX.Element {
     setError('');
     setCleanResult(null);
     const label = `确认清理 ${keepDays} 天前的历史数据？\n\n· 任务与报告将被删除（不可恢复）\n· 采样点会一并清理\n\n建议先确认报告已导出。`;
-    if (!window.confirm(label)) {
+    if (!(await confirmDialog({ title: '确认清理', message: label, confirmText: '清理', tone: 'danger' }))) {
       return;
     }
     setCleaning(true);
@@ -108,7 +109,7 @@ export default function Settings(): JSX.Element {
     setError('');
     setFileResult(null);
     const label = `确认清理 slave 上 ${fileKeepDays} 天前的压测文件？\n\n· 只会删除修改时间早于该天数的文件\n· 任务运行中时无法清理\n· 删除后下次任务会重新生成文件`;
-    if (!window.confirm(label)) {
+    if (!(await confirmDialog({ title: '确认清理', message: label, confirmText: '清理', tone: 'danger' }))) {
       return;
     }
     setFileCleaning(true);

@@ -155,7 +155,7 @@ export function buildBandwidthOption(data: BandwidthChartData, theme: ChartTheme
       itemWidth: 10,
       itemHeight: 10,
       itemGap: 8,
-      textStyle: { color: theme.text, fontSize: 11 },
+      textStyle: { color: theme.text, fontSize: 12 },
       inactiveColor: theme.muted,
       // 图例可点击切换：隐藏/显示某条带。
       selectedMode: true,
@@ -199,7 +199,7 @@ export function buildBandwidthOption(data: BandwidthChartData, theme: ChartTheme
       axisTick: { show: false },
       axisLabel: {
         color: theme.muted,
-        fontSize: 11,
+        fontSize: 12,
         hideOverlap: true,
         formatter: (value: number) =>
           new Date(value).toLocaleTimeString('zh-CN', { hour12: false, minute: '2-digit', second: '2-digit' }),
@@ -215,7 +215,7 @@ export function buildBandwidthOption(data: BandwidthChartData, theme: ChartTheme
       axisTick: { show: false },
       axisLabel: {
         color: theme.muted,
-        fontSize: 11,
+        fontSize: 12,
         formatter: (value: number) => formatRateLabel(value),
       },
       splitLine: {

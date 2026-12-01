@@ -29,6 +29,7 @@ import {
   formatTime,
   taskKindLabel,
 } from '../lib/format';
+import { confirmDialog } from '../lib/confirm';
 import { slaveNameMap as slaveNameMapOf } from '../lib/names';
 import { buildReplay } from '../lib/replay';
 import { MonitorSeries } from '../lib/series';
@@ -379,7 +380,7 @@ export default function Reports(): JSX.Element {
     if (ids.length === 0) {
       return;
     }
-    if (!window.confirm(`确认删除选中的 ${ids.length} 份报告？\n采样点与汇总会一并删除，且不可恢复。`)) {
+    if (!(await confirmDialog({ title: '确认删除', message: `确认删除选中的 ${ids.length} 份报告？\n采样点与汇总会一并删除，且不可恢复。`, confirmText: '删除', tone: 'danger' }))) {
       return;
     }
     setBulkBusy(true);
@@ -498,9 +499,9 @@ export default function Reports(): JSX.Element {
             className="btn btn--danger btn--sm"
             disabled={t.status === 'running'}
             title={t.status === 'running' ? '运行中的任务请先停止' : '删除该报告及其采样数据'}
-            onClick={(e) => {
+            onClick={async (e) => {
               e.stopPropagation();
-              if (!window.confirm(`确认删除报告「${t.name || t.id}」？\n该任务的采样点与汇总会一并删除，且不可恢复。`)) {
+              if (!(await confirmDialog({ title: '确认删除', message: `确认删除报告「${t.name || t.id}」？\n该任务的采样点与汇总会一并删除，且不可恢复。`, confirmText: '删除', tone: 'danger' }))) {
                 return;
               }
               void actDelete(t.id);

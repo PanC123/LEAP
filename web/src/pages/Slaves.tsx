@@ -20,6 +20,7 @@ import {
 import { formatBits, formatBytes, formatRate, formatRelative } from '../lib/format';
 import { slaveDisplayName } from '../lib/names';
 import { useLiveMeta } from '../state/live';
+import { confirmDialog } from '../lib/confirm';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
 
 /**
@@ -73,8 +74,8 @@ export default function Slaves(): JSX.Element {
   };
 
   /** purgeOne 删除单个已吊销节点（状态列与操作列共用）。 */
-  const purgeOne = (s: Slave) => {
-    if (!window.confirm(`确认删除已吊销的 slave「${slaveDisplayName(s)}」？`)) {
+  const purgeOne = async (s: Slave) => {
+    if (!(await confirmDialog({ title: '确认删除', message: `确认删除已吊销的 slave「${slaveDisplayName(s)}」？`, confirmText: '删除', tone: 'danger' }))) {
       return;
     }
     void act(() => api.purgeSlave(s.id), '已删除该 slave');
@@ -294,7 +295,7 @@ export default function Slaves(): JSX.Element {
     if (revoked.length === 0) {
       return;
     }
-    if (!window.confirm(`确认删除全部 ${revoked.length} 个已吊销的 slave？`)) {
+    if (!(await confirmDialog({ title: '确认删除', message: `确认删除全部 ${revoked.length} 个已吊销的 slave？`, confirmText: '删除', tone: 'danger' }))) {
       return;
     }
     setError('');

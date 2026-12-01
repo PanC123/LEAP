@@ -8,6 +8,7 @@ import { ToolIcon } from '../components/ToolIcon';
 import { useFormResources } from '../lib/useFormResources';
 import { useTranslate } from '../i18n';
 import { useRunningTask } from '../lib/useRunningTask';
+import { confirmDialog } from '../lib/confirm';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
 
 interface ToolConfig {
@@ -326,8 +327,8 @@ export default function Artifact(): JSX.Element {
                           ) : null}
                           <button
                             className="btn btn--danger btn--sm"
-                            onClick={() => {
-                              if (!window.confirm(`删除录制「${r.name || r.id}」？`)) {
+                            onClick={async () => {
+                              if (!(await confirmDialog({ title: '确认删除', message: `删除录制「${r.name || r.id}」？`, confirmText: '删除', tone: 'danger' }))) {
                                 return;
                               }
                               void api.deleteArtifactRecording(tool, r.id).then(reload).catch((e) => {
