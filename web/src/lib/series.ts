@@ -179,6 +179,8 @@ export function buildThroughputSeries(frames: Frame[]): {
 
 /** MonitorNodeSeries 是单个 monitor 节点的一条指标序列。 */
 export interface MonitorNodeSeries {
+  /** slave id（内部唯一键；同名主机不能共用 ECharts 的 series id）。 */
+  id: string;
   label: string;
   values: number[];
 }
@@ -277,10 +279,22 @@ export function buildMonitorSeries(frames: Frame[]): MonitorSeries {
   const ids = Array.from(monitorIds).sort();
   const ifaceList = Array.from(ifaces).sort();
 
-  const labelOf = (id: string) =>
+  const baseLabelOf = (id: string) =>
     frames.find((f) => f.slices[id])?.slices[id]?.label ?? id;
+  const labelCounts = new Map<string, number>();
+  for (const id of ids) {
+    const base = baseLabelOf(id);
+    labelCounts.set(base, (labelCounts.get(base) ?? 0) + 1);
+  }
+  const labelOf = (id: string) => {
+    const base = baseLabelOf(id);
+    // 旧 monitor 记录与新记录可能使用同一主机名；给重复名称加 id 尾缀，
+    // 既保证 ECharts series id 唯一，也让图例可区分。
+    return (labelCounts.get(base) ?? 0) > 1 ? `${base} · ${id.slice(-6)}` : base;
+  };
   const nodeSeries = (pick: (s: SliceSample) => number) =>
     ids.map((id) => ({
+      id,
       label: labelOf(id),
       values: frames.map((f) => {
         const s = f.slices[id];

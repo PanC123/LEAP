@@ -279,13 +279,23 @@ export default function Reports(): JSX.Element {
     // 求和会让多监控节点时出现 200% 这种没有物理意义的刻度；
     // 吞吐/字节类（磁盘读写、网卡、内存字节）仍是求和。
     const mean = (v: number, nodes: number) => (nodes > 0 ? v / nodes : 0);
+    const baseLabel = (id: string) => slaveNameMap.get(id) ?? id;
+    const labelCounts = new Map<string, number>();
+    for (const n of replay.monitorNodes) {
+      const base = baseLabel(n.id);
+      labelCounts.set(base, (labelCounts.get(base) ?? 0) + 1);
+    }
     const nodeSeries = (
       pick: (n: (typeof replay.monitorNodes)[number]) => number[],
     ) =>
-      replay.monitorNodes.map((n) => ({
-        label: slaveNameMap.get(n.id) ?? n.id,
-        values: pick(n),
-      }));
+      replay.monitorNodes.map((n) => {
+        const base = baseLabel(n.id);
+        return {
+          id: n.id,
+          label: (labelCounts.get(base) ?? 0) > 1 ? `${base} · ${n.id.slice(-6)}` : base,
+          values: pick(n),
+        };
+      });
     return {
       ts: m.map((g) => g.ts),
       cpu: nodeSeries((n) => n.cpu),

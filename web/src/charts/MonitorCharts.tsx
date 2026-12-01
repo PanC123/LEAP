@@ -40,10 +40,10 @@ export function MonitorCharts(props: MonitorChartsProps): JSX.Element {
     const nodes =
       data.netUtilByNode.length > 0
         ? data.netUtilByNode
-        : data.netUtilByIface.map((x) => ({ label: x.iface, values: x.values }));
+        : data.netUtilByIface.map((x) => ({ id: `iface-${x.iface}`, label: x.iface, values: x.values }));
     if (nodes.length > 0) {
       return nodes.map((item) => ({
-        id: `net-util-${item.label}`,
+        id: `net-util-${item.id}`,
         label: item.label,
         points: data.ts.map((t, i) => ({ ts: t, value: item.values[i] ?? 0 })),
       }));
@@ -77,7 +77,7 @@ export function MonitorCharts(props: MonitorChartsProps): JSX.Element {
             height={h}
             unit="%"
             series={data.cpu.map((c) => ({
-              id: `cpu-${c.label}`,
+              id: `cpu-${c.id}`,
               label: c.label,
               points: data.ts.map((t, i) => ({ ts: t, value: c.values[i] ?? 0 })),
             }))}
@@ -151,7 +151,7 @@ export function MonitorCharts(props: MonitorChartsProps): JSX.Element {
             series={
               data.diskUtilByNode.length > 0
                 ? data.diskUtilByNode.map((n) => ({
-                    id: `disk-util-${n.label}`,
+                    id: `disk-util-${n.id}`,
                     label: n.label,
                     points: data.ts.map((t, i) => ({ ts: t, value: n.values[i] ?? 0 })),
                   }))
@@ -183,13 +183,13 @@ export function MonitorCharts(props: MonitorChartsProps): JSX.Element {
               data.diskReadByNode.length > 0
                 ? [
                     ...data.diskReadByNode.map((n) => ({
-                      id: `disk-read-${n.label}`,
+                      id: `disk-read-${n.id}`,
                       label: `读 ${n.label}`,
                       area: true,
                       points: data.ts.map((t, i) => ({ ts: t, value: n.values[i] ?? 0 })),
                     })),
                     ...data.diskWriteByNode.map((n) => ({
-                      id: `disk-write-${n.label}`,
+                      id: `disk-write-${n.id}`,
                       label: `写 ${n.label}`,
                       area: true,
                       points: data.ts.map((t, i) => ({ ts: t, value: n.values[i] ?? 0 })),
