@@ -108,15 +108,15 @@ CGO_ENABLED=0 go build -o bench ./cmd/bench
 | slave | `--connect` | 连接串：`afb://<引导码或专属 token>@host:port` |
 | slave | `--data-dir` | 数据目录（本地状态 + 文件池） |
 | monitor | `--connect` / `--data-dir` / `--disk` / `--log-*` | 固定为 monitor 角色，只采集 OS 指标、不压测 |
-| slave / monitor | `--disk <设备名>` | **只统计指定物理磁盘**（如 `sda`、`nvme0n1`；也接受 `/dev/sda`）；不指定则统计全部物理磁盘。仅影响磁盘指标 |
+| slave / monitor | `--disk <设备名>` | **只统计指定块设备**（如 `sda`、`nvme0n1`、`dm-35`、`/dev/mapper/<vg>-<lv>`）；不指定则汇总全部物理整盘，dm/LV 默认不参与汇总。仅影响磁盘指标 |
 | slave / monitor | `--nic <网卡名>` | **只统计指定网卡**（如 `eth0`、`bond0`）；不指定则统计全部非 lo 网卡。影响 RX/TX 与网卡利用率 |
 | slave | `--log-level` / `--log-format` | `debug\|info\|warn\|error` / `text\|json` |
 
 > 角色由子命令决定：`bench slave` 固定为 worker，`bench monitor` 固定为 monitor；**不存在 `--role` 参数**。
 >
-> `--disk` 的值必须与 `/proc/diskstats` 中的**整盘设备名**一致（`sda`，不是分区 `sda1`；
-> NVMe 用 `nvme0n1`，不是 `nvme0n1p1`）。只影响磁盘读写/利用率/IOPS 的采集口径，
-> CPU、内存、网卡指标不受影响；设备名写错时磁盘指标会显示为 0。
+> `--disk` 默认汇总**物理整盘**（`sda`、`nvme0n1` 等），不会把 dm/LV 和底层物理盘重复相加。
+> 需要看某个 LVM 逻辑卷时，可显式传 `dm-35`、`/dev/dm-35`、`/dev/mapper/<vg>-<lv>` 或 `/dev/<vg>/<lv>`；
+> 只影响磁盘读写/利用率/IOPS 的采集口径，CPU、内存、网卡指标不受影响。
 >
 > `--nic` 的接口名必须与 `ip link` / `/sys/class/net` 一致；网卡利用率 =
 > (RX+TX)/链路速率，链路速率读自 `/sys/class/net/<iface>/speed`，bond 接口读不到时
@@ -265,7 +265,7 @@ immediately**. New slaves stay `pending` until trusted on the **Slaves** page.
 | slave | `--connect` | `afb://<bootstrap-or-slave-token>@host:port` |
 | slave | `--data-dir` | Data directory (local state + file pool) |
 | monitor | `--connect` / `--data-dir` / `--disk` / `--log-*` | Fixed monitor role: OS metrics only, never generates load |
-| slave / monitor | `--disk <device>` | **Collect disk metrics for one physical device only** (e.g. `sda`, `nvme0n1`; `/dev/sda` is accepted). Default: all physical disks. Only affects disk metrics |
+| slave / monitor | `--disk <device>` | **Collect disk metrics for one block device** (e.g. `sda`, `nvme0n1`, `dm-35`, `/dev/mapper/<vg>-<lv>`). Default: all physical whole disks; dm/LV devices are excluded from the default sum. Only affects disk metrics |
 | slave / monitor | `--nic <interface>` | **Collect network metrics for one interface only** (e.g. `eth0`, `bond0`). Default: all non-loopback interfaces. Affects RX/TX and NIC utilization |
 | slave | `--log-level` / `--log-format` | `debug\|info\|warn\|error` / `text\|json` |
 

@@ -126,7 +126,7 @@ func parseRoleFlags(args []string, command, role string) (slaveOptions, error) {
 	fs.StringVar(&opts.DataDir, "data-dir", "./data-slave", "数据目录（存放本地状态与文件池）")
 	fs.StringVar(&opts.LogLevel, "log-level", "info", "日志级别：debug|info|warn|error")
 	fs.StringVar(&opts.LogFormat, "log-format", "text", "日志格式：text|json")
-	fs.StringVar(&opts.Disk, "disk", "", "要监控的物理磁盘设备名（如 sda）；不指定则统计全部物理磁盘")
+	fs.StringVar(&opts.Disk, "disk", "", "要监控的块设备名（如 sda、dm-35、/dev/mapper/<vg>-<lv>）；不指定则汇总全部物理磁盘")
 	fs.StringVar(&opts.NIC, "nic", "", "要监控的网卡名（如 eth0、bond0）；不指定则统计全部非 lo 网卡")
 	if err := fs.Parse(args); err != nil {
 		return opts, err
@@ -256,7 +256,7 @@ master 选项：
 slave 选项（固定 worker 角色）：
   --connect <连接串>      afb://<引导码>@<master>:<port>
   --data-dir <目录>       数据目录（默认 ./data-slave）
-  --disk <设备名>         只监控指定物理磁盘（如 sda）；不指定则统计全部物理磁盘
+  --disk <设备名>         只监控指定块设备（如 sda、dm-35、/dev/mapper/vg-lv）；不指定则汇总全部物理盘
   --nic <网卡名>          只监控指定网卡（如 eth0、bond0）；不指定则统计全部非 lo 网卡
   --log-level <级别>      debug|info|warn|error（默认 info）
   --log-format <格式>     text|json（默认 text）
@@ -264,7 +264,7 @@ slave 选项（固定 worker 角色）：
 monitor 选项（固定 monitor 角色）：
   --connect <连接串>      afb://<引导码>@<master>:<port>
   --data-dir <目录>       数据目录（默认 ./data-slave）
-  --disk <设备名>         只监控指定物理磁盘（如 sda）；不指定则统计全部物理磁盘
+  --disk <设备名>         只监控指定块设备（如 sda、dm-35、/dev/mapper/vg-lv）；不指定则汇总全部物理盘
   --nic <网卡名>          只监控指定网卡（如 eth0、bond0）；不指定则统计全部非 lo 网卡
   --log-level <级别>      debug|info|warn|error（默认 info）
   --log-format <格式>     text|json（默认 text）`)

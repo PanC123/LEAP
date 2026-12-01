@@ -61,6 +61,46 @@ func NewCollectorWithDisk(device string) (Collector, error) {
 	return NewCollectorWithDevices(device, "")
 }
 
+// resolveDiskDevice 把 --disk 的常见写法解析成 /proc/diskstats 中的设备名。
+//
+// 支持物理整盘（sda、nvme0n1）、device-mapper 名（dm-35）、/dev/dm-35，
+// 以及 LVM 常见的 /dev/mapper/<vg>-<lv>、/dev/<vg>/<lv> 符号链接。
+func resolveDiskDevice(input string) (string, error) {
+	raw := strings.TrimSpace(input)
+	if raw == "" {
+		return "", nil
+	}
+	cleaned := strings.TrimPrefix(raw, "/dev/")
+	var candidates []string
+	switch {
+	case strings.HasPrefix(cleaned, "mapper/"):
+		candidates = append(candidates, "/dev/"+cleaned)
+	case strings.Contains(cleaned, "/"):
+		candidates = append(candidates, "/dev/"+cleaned)
+	default:
+		// 优先按 LVM 名字尝试，再按物理设备尝试；最后允许直接是 dm-35。
+		candidates = append(candidates, "/dev/mapper/"+cleaned, "/dev/"+cleaned, cleaned)
+	}
+	for _, candidate := range candidates {
+		resolved, err := filepath.EvalSymlinks(candidate)
+		if err != nil {
+			continue
+		}
+		name := filepath.Base(resolved)
+		if name != "" {
+			if _, err := os.Stat(filepath.Join(sysBlockPath, name)); err == nil {
+				return name, nil
+			}
+		}
+	}
+	if !strings.Contains(cleaned, "/") {
+		if _, err := os.Stat(filepath.Join(sysBlockPath, cleaned)); err == nil {
+			return cleaned, nil
+		}
+	}
+	return "", fmt.Errorf("无法解析磁盘 %q", input)
+}
+
 // NewCollectorWithDevices 创建可指定磁盘与网卡的采集器。
 //
 // disk/nic 为空表示统计全部（磁盘排除分区、网卡排除 lo）。
@@ -68,7 +108,15 @@ func NewCollectorWithDisk(device string) (Collector, error) {
 // nic 写错时在启动阶段直接报错，避免用户以为在监控而实际全是 0。
 func NewCollectorWithDevices(disk, nic string) (Collector, error) {
 	disk = strings.TrimSpace(disk)
-	disk = strings.TrimPrefix(disk, "/dev/")
+	if disk != "" {
+		// 允许 sda、dm-35、/dev/dm-35、/dev/mapper/<vg>-<lv>、/dev/<vg>/<lv>。
+		// 解析失败时保留去掉 /dev/ 的旧行为，避免环境差异导致启动失败。
+		if resolved, err := resolveDiskDevice(disk); err == nil {
+			disk = resolved
+		} else {
+			disk = strings.TrimPrefix(disk, "/dev/")
+		}
+	}
 	nic = strings.TrimSpace(nic)
 	if nic != "" {
 		if _, err := os.Stat(filepath.Join(sysNetPath, nic)); err != nil {
@@ -408,9 +456,15 @@ func readDiskCounters(device string) (diskCounters, error) {
 			continue
 		}
 		name := fields[2]
-		// 跳过内存设备、回环设备、dm 设备与分区。
-		if strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "loop") ||
-			strings.HasPrefix(name, "dm-") || isPartitionName(name) {
+		// 默认跳过内存设备、回环设备、dm 设备与分区，避免重复计数。
+		// 显式指定 --disk 时允许选中 dm/分区，便于监控 LVM 逻辑卷。
+		if strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "loop") {
+			continue
+		}
+		if isPartitionName(name) && name != device {
+			continue
+		}
+		if strings.HasPrefix(name, "dm-") && name != device {
 			continue
 		}
 		// 指定了监控磁盘：只保留该设备。

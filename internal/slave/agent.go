@@ -59,7 +59,7 @@ type AgentConfig struct {
 	Role           string
 	ReportInterval time.Duration
 	LogLevel       string
-	// Disk 是要监控的物理磁盘设备名（如 sda）；空 = 统计全部物理磁盘。
+	// Disk 是要监控的块设备名（如 sda、dm-35、/dev/mapper/<vg>-<lv>）；空 = 汇总全部物理整盘。
 	Disk string
 	// NIC 是要监控的网卡名（如 eth0、bond0）；空 = 统计全部非 lo 网卡。
 	NIC string
