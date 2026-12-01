@@ -13,7 +13,7 @@
 // 为什么要代码分割：ECharts 体积可观，而登录页、总览页、报告页各自需要的
 // 图表能力不同；按页分割后首屏只下载当前页面所需的代码。
 import * as esbuild from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, cpSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, cpSync, copyFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -71,6 +71,10 @@ function copyPublic() {
 }
 
 // index.html 模板：把构建产物引用注入 <head>。
+function copyECharts() {
+  copyFileSync(resolve(here, 'node_modules/echarts/dist/echarts.min.js'), resolve(outDir, 'echarts.min.js'));
+}
+
 function buildHtml() {
   const template = readFileSync(resolve(here, 'src/index.html'), 'utf8');
   const html = template
@@ -83,12 +87,14 @@ if (watch) {
   const ctx = await esbuild.context(options);
   await ctx.watch();
   copyPublic();
+  copyECharts();
   buildHtml();
   console.log('[web] 监听构建中，产物目录：', outDir);
 } else {
   cleanOutDir();
   await esbuild.build(options);
   copyPublic();
+  copyECharts();
   buildHtml();
   console.log('[web] 构建完成，产物目录：', outDir);
 }

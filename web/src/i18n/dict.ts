@@ -489,5 +489,9 @@ export const EN: Record<string, string> = {
   '带宽限流按「标称带宽的 80%」触发、降到 70% 以下解除（共识 §7.11）。 单个 slave 可在「Slave 管理」页覆盖，': 'Bandwidth limiting triggers at 80% of nominal and releases below 70% (consensus §7.11). A single slave can override it on the Slave management page;',
   '引导码用于新 slave 首次接入；已接入的 slave 使用各自的专属 token，不受轮换影响。': 'The enrollment code is used when a new slave first connects; connected slaves use their own token and are unaffected by rotation.',
   '轮换后旧引导码立即失效。': 'The old enrollment code expires immediately after rotation.',
+  '导出 HTML': 'Export HTML',
+  '导出中…': 'Exporting…',
+  '已导出 HTML 报告': 'HTML report exported',
+  '导出 HTML 报告失败': 'Failed to export HTML report',
 
 };

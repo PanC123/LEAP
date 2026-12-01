@@ -103,6 +103,7 @@ export function buildBandwidthOption(data: BandwidthChartData, theme: ChartTheme
     series.push({
       id: `up-${slice.id}`,
       name: `↑ ${slice.label ?? slice.id}`,
+      unit: 'bit/s',
       type: 'line',
       stack: 'upload',
       // 'samesign'：同符号才累加。配合上传/下载分属两个 stack 组，
@@ -122,6 +123,7 @@ export function buildBandwidthOption(data: BandwidthChartData, theme: ChartTheme
     series.push({
       id: `down-${slice.id}`,
       name: `↓ ${slice.label ?? slice.id}`,
+      unit: 'bit/s',
       type: 'line',
       stack: 'download',
       stackStrategy: 'samesign',

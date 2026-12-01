@@ -109,6 +109,8 @@ export function TimeSeries(props: TimeSeriesProps): JSX.Element {
       return {
         id: s.id,
         name: tr(s.label),
+        // 供单页 HTML 导出恢复坐标轴/提示的数值单位；ECharts 会忽略自定义字段。
+        unit: s.unit ?? (s.axis === 'right' ? props.rightUnit : props.unit),
         type: 'line',
         data: s.points.map((p) => [p.ts, p.value]),
         yAxisIndex: s.axis === 'right' ? 1 : 0,

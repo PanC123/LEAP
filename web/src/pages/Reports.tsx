@@ -29,6 +29,7 @@ import {
   taskKindLabel,
 } from '../lib/format';
 import { confirmDialog } from '../lib/confirm';
+import { exportCurrentPage } from '../lib/exportHtml';
 import { slaveNameMap as slaveNameMapOf } from '../lib/names';
 import { buildReplay } from '../lib/replay';
 import { MonitorSeries } from '../lib/series';
@@ -52,6 +53,7 @@ export default function Reports(): JSX.Element {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   const reloadList = useCallback(async () => {
     try {
@@ -333,6 +335,23 @@ export default function Reports(): JSX.Element {
     };
   }, [replay.monitor, replay.monitorNodes, slaveNameMap]);
 
+  /** exportHtml 导出当前列表/详情为单页 HTML。 */
+  const exportHtml = async () => {
+    setExporting(true);
+    setError('');
+    setMessage('');
+    try {
+      await exportCurrentPage({
+        filename: detail ? `LEAP-${detail.task.name || detail.task.id}` : 'LEAP-历史报告',
+      });
+      setMessage('已导出 HTML 报告');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '导出 HTML 报告失败');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   /** actDelete 删除一份报告并刷新列表。 */
   const actDelete = async (targetId: string) => {
     setError('');
@@ -515,6 +534,14 @@ export default function Reports(): JSX.Element {
         description={detail ? `${taskKindLabel(detail.task.kind)} · ${detail.task.id}` : undefined}
         actions={
           <div className="row row--tight">
+            <button
+              className="btn btn--secondary btn--sm"
+              disabled={!detail || exporting}
+              data-export-transient
+              onClick={() => void exportHtml()}
+            >
+              {exporting ? '导出中…' : '导出 HTML'}
+            </button>
             <a
               className="btn btn--secondary btn--sm"
               href={`/api/v1/tasks/${id}/requests?format=csv`}
@@ -874,6 +901,14 @@ export default function Reports(): JSX.Element {
         title="历史报告"
         actions={
           <div className="row row--tight">
+            <button
+              className="btn btn--secondary btn--sm"
+              disabled={loading || exporting}
+              data-export-transient
+              onClick={() => void exportHtml()}
+            >
+              {exporting ? '导出中…' : '导出 HTML'}
+            </button>
             <button
               className="btn btn--danger btn--sm"
               disabled={selected.size === 0 || bulkBusy}

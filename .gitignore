@@ -49,3 +49,6 @@ internal/webui/dist/
 
 # 内部设计/环境文档：仅本地保留，不随公开仓库发布
 /docs/
+
+# ECharts 运行时由 web/build.mjs 从 node_modules 拷入，不纳入版本库
+/internal/webui/dist/echarts.min.js
