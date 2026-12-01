@@ -215,8 +215,8 @@ export async function exportCurrentPage(options: ExportOptions = {}): Promise<st
 
   const root = document.documentElement.cloneNode(true) as HTMLElement;
   root.querySelectorAll('script, link').forEach((node) => node.remove());
-  // 确认弹窗、导出按钮属于交互层，不属于页面内容。
-  root.querySelectorAll('.confirm-backdrop, [data-export-transient]').forEach((node) => node.remove());
+  // 导出是只读报告：去掉应用导航（左侧栏目 + 顶部工具条）、确认弹窗和导出按钮。
+  root.querySelectorAll('.sidebar, .topbar, .confirm-backdrop, [data-export-transient]').forEach((node) => node.remove());
 
   const charts: ExportedChart[] = [];
   const originals = Array.from(document.querySelectorAll<HTMLElement>('.chart'));
@@ -248,7 +248,9 @@ export async function exportCurrentPage(options: ExportOptions = {}): Promise<st
   inlineCss.textContent = `${css}
 html, body { height: auto; min-height: 100%; overflow: auto; }
 body { background: var(--bg); }
-@media print { .topbar, .sidebar { position: static !important; } }
+.shell { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 100%; overflow: visible; }
+.main { overflow: visible; }
+.content { overflow: visible; }
 `;
   root.querySelector('head')?.appendChild(inlineCss);
 
