@@ -99,11 +99,10 @@ type SlaveRuntime struct {
 		NetRxBpsByIface map[string]float64 `json:"net_rx_bps_by_iface,omitempty"`
 		NetTxBpsByIface map[string]float64 `json:"net_tx_bps_by_iface,omitempty"`
 
-		NetUtilPercent        float64              `json:"net_util_percent"`
-		NetSpeedBps           uint64               `json:"net_speed_bps"`
-		NetUtilPercentByIface map[string]float64   `json:"net_util_percent_by_iface,omitempty"`
-		NetSpeedBpsByIface    map[string]uint64    `json:"net_speed_bps_by_iface,omitempty"`
-		Flows                 []metrics.SocketFlow `json:"flows,omitempty"`
+		NetUtilPercent        float64            `json:"net_util_percent"`
+		NetSpeedBps           uint64             `json:"net_speed_bps"`
+		NetUtilPercentByIface map[string]float64 `json:"net_util_percent_by_iface,omitempty"`
+		NetSpeedBpsByIface    map[string]uint64  `json:"net_speed_bps_by_iface,omitempty"`
 	} `json:"os"`
 	Load struct {
 		AttemptsTotal     uint64 `json:"attempts_total"`
@@ -612,9 +611,6 @@ func (r *Registry) UpdateFromReport(rep protocol.ReportRequest) {
 		}
 		if len(rep.OS.NetSpeedBpsByIface) > 0 {
 			rt.OS.NetSpeedBpsByIface = rep.OS.NetSpeedBpsByIface
-		}
-		if len(rep.OS.Flows) > 0 {
-			rt.OS.Flows = rep.OS.Flows
 		}
 	}
 	if rep.Load != nil {

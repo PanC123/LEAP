@@ -125,7 +125,6 @@ func (s *Sampler) Sample(now time.Time, concurrency int) SampleResult {
 				NetSpeedBps:           sample.NetSpeedBps,
 				NetUtilPercentByIface: sample.NetUtilPercentByIface,
 				NetSpeedBpsByIface:    sample.NetSpeedBpsByIface,
-				Flows:                 convertFlows(sample.Flows),
 			}
 		}
 	}
@@ -218,19 +217,4 @@ func rateOf(cur, prev uint64, dt float64) float64 {
 		return 0
 	}
 	return float64(cur-prev) / dt
-}
-
-// convertFlows 把 proc.Flow 转换为 metrics.SocketFlow。
-func convertFlows(in []proc.Flow) []metrics.SocketFlow {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]metrics.SocketFlow, 0, len(in))
-	for _, f := range in {
-		out = append(out, metrics.SocketFlow{
-			Direction: f.Direction, Source: f.Source, Destination: f.Destination,
-			Bps: f.Bps, Bytes: f.Bytes,
-		})
-	}
-	return out
 }

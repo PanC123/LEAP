@@ -13,10 +13,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { api, ApiError, SampleRow, Slave, SocketFlow, TaskDetail, TaskRow } from '../api/client';
+import { api, ApiError, SampleRow, Slave, TaskDetail, TaskRow } from '../api/client';
 import { BandwidthStack, BandwidthSlice } from '../charts/BandwidthStack';
 import { MonitorCharts } from '../charts/MonitorCharts';
-import { MonitorFlowTop } from '../components/MonitorFlowTop';
 import { TimeSeries } from '../charts/TimeSeries';
 import { Column, DataTable, DescList, Notice, PageHeader, Panel, StatusBadge } from '../components/ui';
 import {
@@ -245,31 +244,6 @@ export default function Reports(): JSX.Element {
       m.set(s.slave_id, { p50: s.p50_ms, p95: s.p95_ms, p99: s.p99_ms });
     }
     return m;
-  }, [rangeSamples]);
-
-  // 历史 monitor 连接流量：每个 monitor 取最后一条采样点的 flows，再合并。
-  const historicalFlows = useMemo(() => {
-    const latest = new Map<string, SocketFlow[]>();
-    for (const s of rangeSamples) {
-      const detail = s.os_detail as { flows?: SocketFlow[] } | undefined;
-      if (Array.isArray(detail?.flows)) {
-        latest.set(s.slave_id, detail.flows);
-      }
-    }
-    const merged = new Map<string, SocketFlow>();
-    for (const rows of latest.values()) {
-      for (const f of rows) {
-        const key = `${f.direction}-${f.source}-${f.destination}`;
-        const prev = merged.get(key);
-        if (!prev) {
-          merged.set(key, { ...f });
-        } else {
-          prev.bps += f.bps;
-          prev.bytes += f.bytes;
-        }
-      }
-    }
-    return Array.from(merged.values());
   }, [rangeSamples]);
 
   // 回放的监控侧数据转成 MonitorCharts 需要的形状。
@@ -890,7 +864,6 @@ export default function Reports(): JSX.Element {
           )}
         </Panel>
 
-        <MonitorFlowTop items={historicalFlows} />
       </>
     );
   }

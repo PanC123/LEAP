@@ -74,9 +74,7 @@ type MetricsSnapshot struct {
 	P99Ms             float64   `json:"p99_ms"`
 	// Destinations 是按目标 host 聚合的流量 Top（最多 20 个）。
 	Destinations []protocol.DestinationStat `json:"destinations,omitempty"`
-	// MonitorFlows 是 monitor 节点按连接方向聚合的流量 Top。
-	MonitorFlows []metrics.SocketFlow `json:"monitor_flows,omitempty"`
-	Slaves       []SlaveRuntime       `json:"slaves"`
+	Slaves       []SlaveRuntime             `json:"slaves"`
 }
 
 // slaveAgg 保存单个 slave 的上一拍计数，用于速率差分。
@@ -392,9 +390,6 @@ func osDetailOf(os *metrics.OSMetrics) map[string]any {
 	if len(os.NetSpeedBpsByIface) > 0 {
 		detail["net_speed_bps_by_iface"] = os.NetSpeedBpsByIface
 	}
-	if len(os.Flows) > 0 {
-		detail["flows"] = os.Flows
-	}
 	return detail
 }
 
@@ -446,7 +441,6 @@ func (a *Aggregator) Snapshot(taskID string) MetricsSnapshot {
 	snap.P99Ms = latency.P99
 	snap.Destinations = a.TopDestinations(20)
 
-	flows := map[string]*metrics.SocketFlow{}
 	if a.registry != nil {
 		// 只有 trusted 的 slave 参与聚合与展示（pending 仅出现在 slave 列表里）。
 		for _, rt := range a.registry.List() {
@@ -455,28 +449,7 @@ func (a *Aggregator) Snapshot(taskID string) MetricsSnapshot {
 			}
 			snap.Slaves = append(snap.Slaves, rt)
 			snap.ActualConcurrency += rt.Actual
-			if rt.Role == string(protocol.SlaveRoleMonitor) {
-				for _, f := range rt.OS.Flows {
-					key := f.Direction + "\x00" + f.Source + "\x00" + f.Destination
-					item := flows[key]
-					if item == nil {
-						copy := f
-						item = &copy
-						flows[key] = item
-					} else {
-						item.Bps += f.Bps
-						item.Bytes += f.Bytes
-					}
-				}
-			}
 		}
-	}
-	for _, f := range flows {
-		snap.MonitorFlows = append(snap.MonitorFlows, *f)
-	}
-	sort.Slice(snap.MonitorFlows, func(i, j int) bool { return snap.MonitorFlows[i].Bps > snap.MonitorFlows[j].Bps })
-	if len(snap.MonitorFlows) > 50 {
-		snap.MonitorFlows = snap.MonitorFlows[:50]
 	}
 	return snap
 }

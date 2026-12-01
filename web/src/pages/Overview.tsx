@@ -13,7 +13,6 @@ import { BandwidthStack } from '../charts/BandwidthStack';
 import { MonitorCharts } from '../charts/MonitorCharts';
 import { TimeSeries } from '../charts/TimeSeries';
 import { Column, DataTable, isMonitor, MetricCard, Notice, PageHeader, Panel, StatusBadge } from '../components/ui';
-import { MonitorFlowTop } from '../components/MonitorFlowTop';
 import { Slave } from '../api/client';
 import { failRatio, formatBytes, formatMs, formatNumber, formatRate } from '../lib/format';
 import { slaveDisplayName } from '../lib/names';
@@ -334,7 +333,6 @@ export default function Overview(): JSX.Element {
         <MonitorCharts data={monitor} theme={theme} />
       </Panel>
 
-      <MonitorFlowTop items={meta.snapshot?.monitor_flows ?? []} />
 
       <Panel
         title="压测节点明细"

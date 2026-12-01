@@ -149,9 +149,6 @@ func NewAgent(cfg AgentConfig) (*Agent, error) {
 		a.logger.Info("仅监控指定设备", "disk", cfg.Disk, "nic", cfg.NIC)
 	}
 	if cfg.Role == string(protocol.SlaveRoleMonitor) {
-		if enabler, ok := collector.(interface{ EnableFlows() }); ok {
-			enabler.EnableFlows()
-		}
 	}
 	a.sampler = NewSampler(collector, a.counters, a.tracker)
 	a.reportInterval.Store(int64(cfg.ReportInterval))

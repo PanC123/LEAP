@@ -4,14 +4,10 @@ package proc
 
 import (
 	"bufio"
-	"context"
 	"fmt"
-	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,11 +40,6 @@ type LinuxCollector struct {
 	disk string
 	// nic 是要监控的网卡名（如 eth0、bond0）；为空表示统计全部非 lo 网卡。
 	nic string
-	// flows 为 true 时额外采集 TCP 连接方向流量（monitor 角色使用）。
-	flows      bool
-	flowPrev   map[string]flowCounter
-	flowTotals map[string]uint64
-	flowAt     time.Time
 }
 
 // NewCollector 创建当前平台的采集器（统计全部物理磁盘与全部非 lo 网卡）。
@@ -124,16 +115,6 @@ func NewCollectorWithDevices(disk, nic string) (Collector, error) {
 		}
 	}
 	return &LinuxCollector{disk: disk, nic: nic}, nil
-}
-
-// EnableFlows 开启 TCP 连接方向流量采集（monitor 角色）。
-func (c *LinuxCollector) EnableFlows() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.flows = true
-	c.flowPrev = map[string]flowCounter{}
-	c.flowTotals = map[string]uint64{}
-	c.flowAt = time.Time{}
 }
 
 // Collect 采集一次样本。
@@ -221,9 +202,6 @@ func (c *LinuxCollector) Collect() (Sample, error) {
 			s.NetUtilPercentByIface = utils
 			s.NetSpeedBps = totalSpeed
 			s.NetUtilPercent = netUtilPercent(s.NetRxBps+s.NetTxBps, totalSpeed)
-			if c.flows {
-				s.Flows = c.collectFlows(now)
-			}
 		}
 	}
 	c.prevCPU = cpu
@@ -522,137 +500,6 @@ func isPartitionName(name string) bool {
 		return false
 	}
 	return partitionNamePattern.MatchString(name)
-}
-
-type flowCounter struct {
-	sent  uint64
-	recv  uint64
-	local string
-	peer  string
-}
-
-// collectFlows 用 ss -tinp 读取每个 TCP 连接的累计字节并做差分。
-//
-// 口径以 monitor 所在主机为本地视角：
-//   - inbound：source=peer, destination=local，bytes_received
-//   - outbound：source=local, destination=peer，bytes_sent
-//
-// 返回的是最近一个采样间隔的速率 Top（以及该方向自采集器启动以来的累计字节）。
-func (c *LinuxCollector) collectFlows(now time.Time) []Flow {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "ss", "-tinp").Output()
-	if err != nil {
-		return nil
-	}
-	current := map[string]flowCounter{}
-	var local, peer string
-	var sent, recv uint64
-	flush := func() {
-		if local == "" || peer == "" {
-			return
-		}
-		if strings.HasPrefix(peer, "0.0.0.0:") || strings.HasPrefix(peer, "[::]:") || peer == "*:*" {
-			return
-		}
-		lhost, lport := splitSSAddr(local)
-		phost, pport := splitSSAddr(peer)
-		// 过滤回环/链路本地与 LEAP master 控制端口，避免内部流量淹没真实客户端 Top。
-		if isLocalAddr(lhost) || isLocalAddr(phost) || lport == "18080" || pport == "18080" {
-			return
-		}
-		current[local+"\x00"+peer] = flowCounter{sent: sent, recv: recv, local: local, peer: peer}
-		local, peer, sent, recv = "", "", 0, 0
-	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if !strings.HasPrefix(line, "\t") && !strings.HasPrefix(line, " ") {
-			flush()
-			fields := strings.Fields(line)
-			if len(fields) < 5 || fields[0] == "State" || fields[0] == "Netid" {
-				continue
-			}
-			local = fields[3]
-			peer = fields[4]
-			continue
-		}
-		fields := strings.Fields(line)
-		for _, f := range fields {
-			switch {
-			case strings.HasPrefix(f, "bytes_sent:"):
-				sent, _ = strconv.ParseUint(strings.TrimPrefix(f, "bytes_sent:"), 10, 64)
-			case strings.HasPrefix(f, "bytes_received:"):
-				recv, _ = strconv.ParseUint(strings.TrimPrefix(f, "bytes_received:"), 10, 64)
-			}
-		}
-	}
-	flush()
-
-	dt := now.Sub(c.flowAt).Seconds()
-	if c.flowAt.IsZero() || dt <= 0 {
-		dt = 1
-	}
-	merged := map[string]*Flow{}
-	add := func(direction, source, destination string, delta uint64) {
-		if delta == 0 {
-			return
-		}
-		key := direction + "\x00" + source + "\x00" + destination
-		f := merged[key]
-		if f == nil {
-			f = &Flow{Direction: direction, Source: source, Destination: destination}
-			merged[key] = f
-		}
-		f.Bps += float64(delta) * 8 / dt
-		f.Bytes += delta
-	}
-	for key, cur := range current {
-		prev := c.flowPrev[key]
-		sentDelta := diffCounter(cur.sent, prev.sent)
-		recvDelta := diffCounter(cur.recv, prev.recv)
-		add("inbound", cur.peer, cur.local, recvDelta)
-		add("outbound", cur.local, cur.peer, sentDelta)
-	}
-	c.flowPrev = current
-	c.flowAt = now
-	flows := make([]Flow, 0, len(merged))
-	for _, f := range merged {
-		flows = append(flows, *f)
-	}
-	sort.Slice(flows, func(i, j int) bool { return flows[i].Bps > flows[j].Bps })
-	if len(flows) > 50 {
-		flows = flows[:50]
-	}
-	return flows
-}
-
-func diffCounter(cur, prev uint64) uint64 {
-	if cur < prev {
-		return cur
-	}
-	return cur - prev
-}
-
-func isLocalAddr(host string) bool {
-	h := strings.ToLower(host)
-	return h == "127.0.0.1" || h == "::1" || strings.HasPrefix(h, "::ffff:127.") ||
-		h == "localhost" || strings.HasPrefix(h, "169.254.")
-}
-
-// splitSSAddr 拆分 ss 的 host:port（兼容 [IPv6]:port）。
-func splitSSAddr(addr string) (string, string) {
-	if strings.HasPrefix(addr, "[") {
-		if i := strings.LastIndex(addr, "]:"); i > 0 {
-			return addr[1:i], addr[i+2:]
-		}
-	}
-	host, port, err := net.SplitHostPort(addr)
-	if err == nil {
-		return host, port
-	}
-	if i := strings.LastIndex(addr, ":"); i > 0 {
-		return addr[:i], addr[i+1:]
-	}
-	return addr, ""
 }
 
 // readIfaceSpeedBps 读取网卡链路速率（bit/s）。

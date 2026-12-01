@@ -59,18 +59,6 @@ type Sample struct {
 	NetSpeedBps           uint64
 	NetUtilPercentByIface map[string]float64
 	NetSpeedBpsByIface    map[string]uint64
-
-	// Flows 是 monitor 节点的 TCP 连接方向流量（仅 EnableFlows 后采集）。
-	Flows []Flow
-}
-
-// Flow 是一条连接方向流量。
-type Flow struct {
-	Direction   string
-	Source      string
-	Destination string
-	Bps         float64
-	Bytes       uint64
 }
 
 // bitsPerByte 是字节与比特换算系数（速率统一用 bit/s）。

@@ -268,18 +268,7 @@ export interface MetricsSnapshot {
   p99_ms: number;
   /** 按目标 host 的累计流量 Top（最多 20 条）。 */
   destinations?: DestinationStat[];
-  /** monitor 节点按 TCP 连接方向聚合的流量 Top。 */
-  monitor_flows?: SocketFlow[];
   slaves: Slave[];
-}
-
-/** SocketFlow 是 monitor 主机上一条连接方向流量。 */
-export interface SocketFlow {
-  direction: 'inbound' | 'outbound' | string;
-  source: string;
-  destination: string;
-  bps: number;
-  bytes: number;
 }
 
 /** DestinationStat 是按目标 host 聚合的累计流量。 */

@@ -15,7 +15,6 @@ import { MonitorCharts } from '../charts/MonitorCharts';
 import { TimeSeries } from '../charts/TimeSeries';
 import { Field, Notice, NumberInput, PageHeader, Panel } from '../components/ui';
 import { RunningTaskPanel } from '../components/RunningTaskPanel';
-import { MonitorFlowTop } from '../components/MonitorFlowTop';
 import { formatMs, formatNumber, formatRate } from '../lib/format';
 import {
   buildConcurrencySeries,
@@ -29,7 +28,7 @@ import {
 import { useFormResources } from '../lib/useFormResources';
 import { useRunningTask } from '../lib/useRunningTask';
 import { useGlobalDefaults } from '../lib/useGlobalDefaults';
-import { useLiveFrames, useLiveMeta } from '../state/live';
+import { useLiveFrames } from '../state/live';
 import { useChartTheme } from '../state/theme';
 import { useAutoDismiss } from '../lib/useAutoDismiss';
 
@@ -40,7 +39,6 @@ type Kind = 'generic_upload' | 'generic_download' | 'generic_mixed';
 export default function Concurrent(): JSX.Element {
   const theme = useChartTheme();
   const frames = useLiveFrames();
-  const meta = useLiveMeta();
   const res = useFormResources();
   const runningTask = useRunningTask();
   const defaults = useGlobalDefaults();
@@ -397,7 +395,6 @@ export default function Concurrent(): JSX.Element {
             <MonitorCharts data={monitor} theme={theme} compact />
           </Panel>
 
-          <MonitorFlowTop items={meta.snapshot?.monitor_flows ?? []} />
 
         </div>
       </div>

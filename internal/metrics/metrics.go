@@ -49,18 +49,6 @@ type OSMetrics struct {
 	NetSpeedBps           uint64             `json:"net_speed_bps"`
 	NetUtilPercentByIface map[string]float64 `json:"net_util_percent_by_iface,omitempty"`
 	NetSpeedBpsByIface    map[string]uint64  `json:"net_speed_bps_by_iface,omitempty"`
-
-	// Flows 是 monitor 节点按 TCP 连接聚合的入站/出站流量 Top（仅 monitor 采集）。
-	Flows []SocketFlow `json:"flows,omitempty"`
-}
-
-// SocketFlow 是一条 monitor 节点上的连接方向流量。
-type SocketFlow struct {
-	Direction   string  `json:"direction"` // inbound|outbound
-	Source      string  `json:"source"`
-	Destination string  `json:"destination"`
-	Bps         float64 `json:"bps"`
-	Bytes       uint64  `json:"bytes"`
 }
 
 // LoadMetrics 是压测侧累计量。计数为**单调递增累计值**，速率由 master 用相邻两拍差分得到。
