@@ -22,28 +22,28 @@
 
 ## 🇨🇳 中文
 
-LEAP 是一个自研的分布式 Artifactory 压测与观测工具，用来替代 JMeter + shell 脚本的组合。
-一个二进制同时包含 **master**（调度、聚合、WebUI、SQLite）和 **slave**（压测执行 / OS 指标采集），
+LEAP 是面向 JFrog Artifactory 的分布式压测与观测平台，用一套 WebUI 取代 JMeter + shell 脚本的拼装流程。
+同一个二进制内置 **master**（调度、聚合、WebUI、SQLite）与 **slave**（压测执行、OS 指标采集），
 无需 Nginx、无需额外数据库，部署即用。
 
 ### 特性
 
 - **分布式调度**：1 个 master + N 个 slave；slave 主动外连，天然穿透 NAT / 防火墙。
 - **平滑过渡**：运行中调整目标并发，各 slave 从自身当前实际并发出发，在过渡时长内线性爬升。
-- **三种压测形态**：纯上传 / 纯下载 / 混合；上传支持「复用内容」和「每次唯一」两种模式。
+- **三种压测形态**：纯上传 / 纯下载 / 混合；上传支持「复用内容」和「每次唯一」，后者还可为每个请求生成独立文件名。
 - **双语界面**：顶栏可切换中文 / English，语言偏好保存在浏览器；左上角固定显示 **LEAP**。
 - **制品压测**：Maven、Npm、Python、Docker；导入 POM / package.json / package-lock.json / requirements.txt / 镜像列表，录制真实下载请求后回放。
 - **基线测试**：并发固定为 1，逐目标串行，横向对比 LB 与各单点；
   目标可以直接从「已保存目标」中选择，自动带出地址、仓库与凭据。
-- **HTTP 拨测**：任意 URL / 方法 / 请求头 / 请求体 + 并发，实时看响应时间、状态码、成功率。
-- **实时可视化**：SSE 推送，目标/实际并发、双向带宽堆积图、延迟分位、monitor 节点资源图表；
-  另有「目标流量 Top」，按请求目标域名/IP 看类似 iftop 的流量去向。
+- **HTTP 拨测**：任意 URL / 方法 / 请求头 / 请求体 + 并发；启动后与并发压测共用实时并发、TPS、带宽、延迟和 monitor 资源图表。
+- **实时可视化**：SSE 推送，目标/实际并发、TPS 与失败率、双向带宽堆积图、延迟分位、monitor 节点资源与网卡图表。
 - **monitor 角色**：装在 Artifactory 所在机器上，只采集 OS 指标、不压测，观察真实开销；
-  `--disk` / `--nic` 可只统计指定物理磁盘 / 网卡。
+  `--disk` / `--nic` 可只统计指定物理磁盘（或 dm/LV） / 网卡。
 - **三项限流**：文件就绪、磁盘水位、带宽迟滞带；只压低并发上限，不终止任务。
 - **指标分层**：尝试级（每次 HTTP 尝试）+ 完成级（逻辑操作结果），失败率不被重试掩盖。
-- **历史报告**：任务汇总、按 slave 拆分、时序回放，全部落 SQLite，可删除/按天清理。
+- **历史报告**：任务汇总、按 slave 拆分、时序回放，全部落 SQLite；支持单条/批量删除、按天清理，以及一键导出可交互的单页 HTML。
 - **单任务保护**：同一时刻只允许一个任务运行；已有任务时启动按钮会被禁用。
+- **工具配置**：Maven / npm / Python 的路径与 settings.xml 统一放在「系统 → 工具配置」，后续工具也能直接扩展。
 
 
 > **延迟分位口径**：p50/p95/p99 由**所有压测 slave 的请求**合并进同一个 histogram 后计算
@@ -78,7 +78,7 @@ LEAP 是一个自研的分布式 Artifactory 压测与观测工具，用来替�
 git clone https://github.com/PanC123/LEAP.git
 cd LEAP
 
-# 构建（含前端）
+# 1. 构建（含前端）
 make web
 CGO_ENABLED=0 go build -o bench ./cmd/bench
 
@@ -89,7 +89,7 @@ CGO_ENABLED=0 go build -o bench ./cmd/bench
 ./bench slave --connect 'afb://<bootstrap-token>@<master-host>:8080' \
   --data-dir ./data-slave
 
-# Artifactory 所在机器：只采集 OS 指标（可选 --disk / --nic 指定磁盘与网卡）
+# 4. Artifactory 所在机器：只采集 OS 指标（可选 --disk / --nic 指定磁盘与网卡）
 ./bench monitor --connect 'afb://<bootstrap-token>@<master-host>:8080' \
   --data-dir ./data-monitor --disk /dev/nvme0n1 --nic bond0
 ```
@@ -151,7 +151,7 @@ SHA256SUMS
 1. 在「凭据与目标」创建 Artifactory 凭据（Basic / API Key / Token，密文存储）。
 2. 创建目标（如 `http://artifactory.example.com/artifactory` + `bench-local` 仓库）。
 3. 选择「并发压测 / 基线测试 / HTTP 拨测」，或进入「Maven 压测 / Npm 压测 / Python 压测 / Docker 压测」录制依赖并启动。
-4. 在总览页观察并发、带宽、延迟与 monitor 资源曲线；在「历史报告」查看汇总。
+4. 在总览页观察并发、带宽、TPS、延迟与 monitor 资源曲线；在「历史报告」查看汇总，必要时一键导出 HTML。
 5. 运行中可动态调整目标并发；同一时刻只允许一个任务。
 
 > 压测会向 Artifactory 写入数据。请使用专门的 `bench-local` 之类的仓库，并自行清理。
@@ -178,10 +178,16 @@ Docker 录制直接调用 Registry v2，不需要 docker daemon；只支持 Bear
   勾选「每次唯一文件名」后每个请求会生成独立对象路径（如 `1-<时间戳>.data`），避免反复覆盖同一路径触发 Artifactory auto-trashcan；代价是对象数量快速增长，务必短时运行并清理测试路径。
   客户端造数据会占用少量 CPU（10 Gbps 下约 5% 单核），请结合 slave 的 CPU/磁盘曲线解读结果。
 
+### 导出报告
+
+在「历史报告」列表或详情页点击「导出 HTML」，会下载一个自包含的单页 HTML：
+保留当前页面的汇总、表格和 ECharts 图表，tooltip/图例仍可交互；去掉应用侧栏、顶栏和操作按钮，适合归档或发给同事。
+导出件不依赖网络，双击即可打开。
+
 ### 项目结构
 
 ```text
-cmd/bench/          统一入口（master / slave）
+cmd/bench/          统一入口（master / slave / monitor）
 internal/protocol/  协议 DTO（纯数据结构）
 internal/metrics/   指标类型、histogram、/proc 采集
 internal/master/    调度、聚合、任务、REST + SSE
@@ -205,33 +211,36 @@ assets/             README 品牌资源
 
 ## 🇬🇧 English
 
-LEAP is a distributed load-testing and observability tool for **JFrog Artifactory** — a replacement
-for JMeter + ad-hoc shell scripts. A single binary contains both the **master** (scheduler, metrics
-aggregation, Web UI, SQLite) and the **slave** (load generation and OS metric collection). No Nginx,
-no external database, no runtime dependencies.
+LEAP is a distributed load-testing and observability platform for **JFrog Artifactory** — a Web UI
+replacement for JMeter plus ad-hoc shell scripts. One binary contains the **master** (scheduler,
+metrics aggregation, Web UI, SQLite), the **slave** (load generation and OS metrics) and the optional
+**monitor** role. No Nginx, no external database, no runtime dependencies.
 
 ### Highlights
 
 - **Distributed by design** — one master + N slaves; slaves dial out, so NAT/firewalls are fine.
 - **Smooth ramp** — change target concurrency at runtime; every slave starts from its own current
   actual concurrency and interpolates over the configured ramp window.
-- **Upload / download / mixed** — one concurrency slot per unique file, real disk writes.
+- **Upload / download / mixed** — one concurrency slot per file; uploads can reuse content or stream unique content, with an optional unique path per request.
 - **Bilingual UI** — switch Chinese / English from the top bar; the preference is stored in the browser. **LEAP** is shown at the top-left.
 - **Baseline** — concurrency fixed at 1, targets executed serially, to compare a load balancer
   against individual nodes. Targets can be picked from saved endpoints (URL, repo and credential
   are filled automatically).
-- **HTTP probe** — any URL/method/headers/body with concurrency; live latency, status codes,
-  success rate and TPS.
-- **Live dashboards** — SSE push: target/actual concurrency, signed stacked bandwidth, latency
-  percentiles, monitor-node resource charts, and a top-destinations table (host/IP, iftop-like).
+- **HTTP probe** — any URL/method/headers/body with concurrency; live concurrency, TPS,
+  latency, bandwidth and monitor-node charts, just like the load-test page.
+- **Live dashboards** — SSE push: target/actual concurrency, TPS and failure rate, signed stacked
+  bandwidth, latency percentiles, monitor-node resource and NIC charts.
 - **Monitor role** — install on the Artifactory host to collect OS metrics only, without load;
   use `--disk` / `--nic` to restrict disk / NIC metrics to one device.
 - **Three local limits** — file readiness, disk watermark, bandwidth hysteresis. They cap
   concurrency growth; they never kill a running task.
 - **Two metric layers** — attempt-level (every HTTP attempt) and completion-level (logical
   operation), so retries cannot hide the real failure rate.
-- **Reports** — per-task summary, per-slave breakdown, time-series replay, stored in SQLite.
+- **Reports** — per-task summary, per-slave breakdown and time-series replay in SQLite; delete
+  individually or in bulk, clean by age, and export an interactive single-page HTML.
 - **One task at a time** — the UI disables start buttons while another task is running.
+- **Tools configuration** — Maven/npm/Python paths and settings.xml live under **System → Tools**,
+  ready for more artifact types.
 
 
 > **Latency percentiles**: p50/p95/p99 are computed from one histogram containing attempts from
@@ -249,15 +258,18 @@ no external database, no runtime dependencies.
 git clone https://github.com/PanC123/LEAP.git
 cd LEAP
 
+# 1. build the frontend
 make web
 CGO_ENABLED=0 go build -o bench ./cmd/bench
 
+# 2. start the master
 ./bench master --data-dir ./data --listen :8080
 
+# 3. start a worker
 ./bench slave --connect 'afb://<bootstrap-token>@<master-host>:8080' \
   --data-dir ./data-slave
 
-# on the Artifactory host: metrics only, no load (optional --disk / --nic)
+# 4. on the Artifactory host: metrics only (optional --disk / --nic)
 ./bench monitor --connect 'afb://<bootstrap-token>@<master-host>:8080' \
   --data-dir ./data-monitor --disk /dev/nvme0n1 --nic bond0
 ```
@@ -283,9 +295,10 @@ immediately**. New slaves stay `pending` until trusted on the **Slaves** page.
 > The role is determined by the subcommand: `bench slave` is always a worker, `bench monitor` is always
 > a monitor. There is **no `--role` flag**.
 >
-> `--disk` must match the **whole-device** name in `/proc/diskstats` (`sda`, not `sda1`;
-> `nvme0n1`, not `nvme0n1p1`). It only changes disk metrics (throughput, utilization, IOPS);
-> CPU, memory and NIC metrics are unaffected. A wrong name results in zero disk metrics.
+> `--disk` accepts a whole device (`sda`, not `sda1`; `nvme0n1`, not `nvme0n1p1`) or an explicit
+> dm/LV (`dm-35`, `/dev/dm-35`, `/dev/mapper/<vg>-<lv>`, `/dev/<vg>/<lv>`). By default only physical
+> whole disks are summed; dm/LV devices are excluded to avoid double counting. It only changes disk
+> metrics (throughput, utilization, IOPS); CPU, memory and NIC metrics are unaffected.
 >
 > `--nic` must match an interface from `ip link` / `/sys/class/net`. NIC utilization is
 > `(RX+TX)/link speed`, where link speed comes from `/sys/class/net/<iface>/speed`; for a
@@ -321,18 +334,24 @@ The output is a statically linked binary; target hosts need no Go, Node or datab
 1. Create an Artifactory credential (Basic / API key / Token; encrypted at rest).
 2. Create a target, e.g. `http://artifactory.example.com/artifactory` with repo `bench-local`.
 3. Pick **Concurrent**, **Baseline** or **HTTP Probe**, fill in the form and start.
-4. Watch concurrency, bandwidth, latency and monitor-node resources on the dashboard; inspect
-   summaries under **Reports**.
+4. Watch concurrency, bandwidth, TPS, latency and monitor-node resources on the dashboard; inspect
+   summaries under **Reports**, and export a single-page HTML when you need to share one.
 5. Adjust target concurrency live. Only one task may run at a time.
 
 > Tests write data to Artifactory. Use a dedicated repository (e.g. `bench-local`) and clean it up
 > yourself. File contents are reused per slave; from the second run Artifactory's content-addressed
 > storage may deduplicate them — the UI warns about this.
 
+### Export reports
+
+Use **Export HTML** on the report list or detail page to download a self-contained single-page
+report. It keeps the current summary, tables and interactive ECharts charts (tooltip and legend
+still work), removes the app sidebar, top bar and action controls, and needs no network access.
+
 ### Project layout
 
 ```text
-cmd/bench/          unified entrypoint (master / slave)
+cmd/bench/          unified entrypoint (master / slave / monitor)
 internal/protocol/  wire DTOs
 internal/metrics/   metric types, histograms, /proc collector
 internal/master/    scheduler, aggregator, tasks, REST + SSE
